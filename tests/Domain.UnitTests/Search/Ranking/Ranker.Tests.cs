@@ -1,5 +1,6 @@
 using Domain.Search.Offers;
 using Domain.Search.Offers.AncillaryCosts;
+using Domain.Search.Planning;
 using Domain.Search.Planning.Partitions;
 using Domain.Search.Ranking;
 
@@ -117,6 +118,94 @@ public sealed class RankerTests
 
         // Act
         Func<decimal> score = () => inDollars.Score(inEuros);
+
+        // Assert
+        score.Should().ThrowExactly<InvalidOperationException>();
+    }
+
+    // —————————————————————— PRICE SIGHTING TESTS ——————————————————————
+    // A sighting is the price Google displays before any booking panel is opened. Ranking them
+    // with the offer formula picks the ones worth verifying.
+
+    /// <summary>A journey of consecutive flights, each <paramref name="hours"/> long, two hours apart.</summary>
+    private static Journey Flown(DateTimeOffset leaves, string[] airports, double hours)
+    {
+        var flights = new List<Segment>();
+        DateTimeOffset at = leaves;
+        for (int i = 1; i < airports.Length; i++)
+        {
+            flights.Add(Flights.Flight(airports[i - 1], airports[i], at, duration: hours));
+            at = at.AddHours(hours + 2);
+        }
+
+        return new Journey(flights);
+    }
+
+    private static PriceSighting Sighting(decimal price, Journey outbound, Journey back, CurrencyCode? currency = null) =>
+        new([outbound, back], new Money(price, currency ?? EUR));
+
+    [Fact]
+    public void Score_OfASighting_IsItsPricePlusTheWeightedHoursAndStops()
+    {
+        // Arrange — out in 16 h through Madrid (7 h, 2 h on the ground, 7 h), back in 14 h direct:
+        // 30 h and one stop. A displayed price has no self-transfer: it is one ticket.
+        PriceSighting sighting = Sighting(600m,
+            Flown(Out, ["CDG", "MAD", "LIM"], hours: 7),
+            Flown(Back, ["LIM", "CDG"], hours: 14));
+
+        // Act
+        decimal score = Ranker.Score(sighting);
+
+        // Assert — 600 + 30 h × 10 + 1 stop × 30. The price alone gives 600; the way out alone 790;
+        // every stop priced as a self-transfer 970.
+        score.Should().Be(930m);
+    }
+
+    [Fact]
+    public void RankSightings_PutsTheBetterScoreFirst_NotTheCheaperPrice()
+    {
+        // Arrange — 600 for 40 h and three stops (1090) against a direct at 650, 12 h each way
+        // (890). Ranking on the price would put the long one first.
+        PriceSighting longAndCheap = Sighting(600m,
+            Flown(Out, ["CDG", "MAD", "BOG", "LIM"], hours: 4),
+            Flown(Back, ["LIM", "BOG", "CDG"], hours: 11));
+        PriceSighting direct = Sighting(650m,
+            Flown(Out, ["CDG", "LIM"], hours: 12),
+            Flown(Back, ["LIM", "CDG"], hours: 12));
+        Ranker.Score(longAndCheap).Should().Be(1090m);
+        Ranker.Score(direct).Should().Be(890m);
+
+        // Act
+        IReadOnlyList<PriceSighting> ranked = Ranker.RankSightings([longAndCheap, direct]);
+
+        // Assert
+        ranked.Should().Equal(direct, longAndCheap);
+    }
+
+    [Fact]
+    public void RankSightings_AtEqualScore_PutsTheCheaperFirst()
+    {
+        // Arrange — 700 for 20 h and 600 for 30 h, both direct: 900 each. The dearer is given first,
+        // so a stable sort on the score alone would keep it there.
+        PriceSighting dearer = Sighting(700m, Flown(Out, ["CDG", "LIM"], hours: 10), Flown(Back, ["LIM", "CDG"], hours: 10));
+        PriceSighting cheaper = Sighting(600m, Flown(Out, ["CDG", "LIM"], hours: 15), Flown(Back, ["LIM", "CDG"], hours: 15));
+        Ranker.Score(dearer).Should().Be(Ranker.Score(cheaper));
+
+        // Act
+        IReadOnlyList<PriceSighting> ranked = Ranker.RankSightings([dearer, cheaper]);
+
+        // Assert
+        ranked.Should().Equal(cheaper, dearer);
+    }
+
+    [Fact]
+    public void Score_OfASightingInAnotherCurrency_ThrowsInvalidOperationException()
+    {
+        // Arrange — dollars against weights in euros.
+        PriceSighting inDollars = Sighting(600m, Flown(Out, ["CDG", "LIM"], hours: 12), Flown(Back, ["LIM", "CDG"], hours: 12), USD);
+
+        // Act
+        Func<decimal> score = () => Ranker.Score(inDollars);
 
         // Assert
         score.Should().ThrowExactly<InvalidOperationException>();
