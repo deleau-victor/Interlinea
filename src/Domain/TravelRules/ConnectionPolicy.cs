@@ -20,6 +20,12 @@ public sealed record ConnectionPolicy
     /// <summary>Estimated cost of a night at a hotel</summary>
     public required Money EstimatedHotelNight { get; init; }
 
+    /// <summary>
+    /// Estimated cost of a checked bag bought as an option, counted once per ticket whose fare
+    /// does not include one, a round trip included.
+    /// </summary>
+    public required Money EstimatedCheckedBag { get; init; }
+
     /// <summary>A margin specific to an airport and a type of baggage, it replaces the general margin</summary>
     public IReadOnlyDictionary<(AirportCode Airport, BaggageOption Baggage), TimeSpan> AirportOverrides { get; init; }
         = new Dictionary<(AirportCode, BaggageOption), TimeSpan>();

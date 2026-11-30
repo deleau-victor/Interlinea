@@ -75,4 +75,11 @@ public sealed record Ticket(
     /// <param name="ttl"></param>
     /// <returns></returns>
     public bool IsFresh(DateTimeOffset now, TimeSpan ttl) => now - ObservedAt <= ttl;
+
+    /// <summary>Whether the fare already pays for the <paramref name="baggage"/> the traveller wants.</summary>
+    /// <remarks>
+    /// A fare that does not is still a valid ticket: the bag is bought as an option, at a cost
+    /// added to the offer. Even legacy carriers now mostly sell fares without a checked bag.
+    /// </remarks>
+    public bool Includes(BaggageOption baggage) => baggage == BaggageOption.CabinOnly || CheckedBagIncluded;
 }

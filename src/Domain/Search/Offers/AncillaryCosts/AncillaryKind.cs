@@ -18,5 +18,10 @@ public enum AncillaryKind
     /// <summary>
     /// A hotel stay necessitated by a long wait between flights.
     /// </summary>
-    HotelNight
+    HotelNight,
+
+    /// <summary>
+    /// A checked bag bought as an option, on a ticket whose fare does not include one.
+    /// </summary>
+    CheckedBag
 }

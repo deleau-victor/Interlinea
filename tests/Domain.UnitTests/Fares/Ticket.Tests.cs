@@ -51,4 +51,27 @@ public sealed class TicketTests
               .Should()
               .Be(nameof(Ticket.Journeys));
     }
+
+    // —————————————————————— BAGGAGE TESTS ——————————————————————
+
+    [Theory]
+    [InlineData(BaggageOption.CabinOnly, false, true)]
+    [InlineData(BaggageOption.CabinOnly, true, true)]
+    [InlineData(BaggageOption.CheckedBaggages, false, false)]
+    [InlineData(BaggageOption.CheckedBaggages, true, true)]
+    public void Includes_TheRequestedBaggage_DependsOnTheFareOnlyForACheckedBag(
+        BaggageOption baggage, bool checkedBagIncluded, bool expected)
+    {
+        // Arrange — the first row refutes "the fare includes a bag", the third "always true",
+        // the fourth "the traveller travels light": only the disjunction gives this table.
+        Ticket ticket = Flights.Ticket(110m, "EUR", Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2))
+            with
+        { CheckedBagIncluded = checkedBagIncluded };
+
+        // Act
+        bool includes = ticket.Includes(baggage);
+
+        // Assert
+        includes.Should().Be(expected);
+    }
 }

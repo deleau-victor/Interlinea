@@ -1,6 +1,7 @@
 using Domain.Search;
 using Domain.Search.Composition;
 using Domain.Search.Offers;
+using Domain.Search.Offers.AncillaryCosts;
 using Domain.Search.Planning.Partitions;
 
 namespace Domain.UnitTests.Search.Composition;
@@ -22,14 +23,15 @@ public sealed class ComposerTests
     private static SearchRequest Request(
         IEnumerable<int>? nights = null,
         IEnumerable<DayOfWeek>? returnDays = null,
-        IEnumerable<AirportCode>? origins = null) => new(
+        IEnumerable<AirportCode>? origins = null,
+        BaggageOption baggage = BaggageOption.CabinOnly) => new(
         origins ?? [new AirportCode("CDG")],
         new AirportCode("LIM"),
         new DateRange(December(1), December(3)),
         nights ?? [19],
         Enum.GetValues<DayOfWeek>(),
         returnDays ?? Enum.GetValues<DayOfWeek>(),
-        BaggageOption.CabinOnly,
+        baggage,
         "EUR",
         Flights.ObservedAt);
 
@@ -227,5 +229,155 @@ public sealed class ComposerTests
 
         // Assert
         offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(tickets);
+    }
+
+    // —————————————————————— CHECKED BAG TESTS ——————————————————————
+
+    /// <summary>The estimated checked bag of <see cref="Flights.Policy"/>.</summary>
+    private static readonly Money Bag = new(45m, "EUR");
+
+    private static SearchRequest WithABag() => Request(baggage: BaggageOption.CheckedBaggages);
+
+    private static Ticket Bagged(Ticket ticket) => ticket with { CheckedBagIncluded = true };
+
+    private static (AncillaryKind Kind, Money Amount)[] Costs(Offer offer) =>
+        [.. offer.AncillaryCosts.Select(cost => (cost.Kind, cost.Amount))];
+
+    /// <summary>Via Madrid, the Madrid⇄Lima round trip as the anchor.</summary>
+    private static PartitionPlan ViaMadridPlan(LegPricing originSide) => new(
+        new Partition(new AirportCode("MAD"), originSide, LegPricing.RoundTrip),
+        TripSide.Destination);
+
+    /// <summary>
+    /// Madrid⇄Lima, leaving Madrid on the 1st at 12:00 and landing back on the 20th at 14:00:
+    /// with a checked bag, five hours to recheck it on each side of a Paris flight landing at
+    /// 07:00 or leaving at 19:00.
+    /// </summary>
+    private static Ticket LongHaul(decimal price = 500m) => Flights.Ticket(price, "EUR",
+        Flights.Journey("MAD", "LIM", At(1, 12)),
+        Flights.Journey("LIM", "MAD", At(20, 2)));
+
+    private static Ticket ToMadrid(decimal price, int hour) =>
+        Flights.Ticket(price, "EUR", Flights.Journey("CDG", "MAD", At(1, hour), duration: 2));
+
+    private static Ticket FromMadrid(decimal price, int hour) =>
+        Flights.Ticket(price, "EUR", Flights.Journey("MAD", "CDG", At(20, hour), duration: 2));
+
+    [Fact]
+    public void SingleTicket_WithoutABagOnACheckedBagSearch_IsOfferedWithOneEstimatedBag()
+    {
+        // Arrange — a round trip: one bag per ticket is 45, one per journey would be 90.
+        Ticket ticket = RoundTrip(1, 20);
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(WithABag(), ticket);
+
+        // Assert
+        Offer offer = offers.Should().ContainSingle().Subject;
+        Costs(offer).Should().Equal((AncillaryKind.CheckedBag, Bag));
+        offer.TotalCost.Should().Be(new Money(745m, "EUR"));
+    }
+
+    [Fact]
+    public void SingleTicket_WithABagOnACheckedBagSearch_CostsNoEstimatedBag()
+    {
+        // Arrange
+        Ticket ticket = Bagged(RoundTrip(1, 20));
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(WithABag(), ticket);
+
+        // Assert
+        Offer offer = offers.Should().ContainSingle().Subject;
+        offer.AncillaryCosts.Should().BeEmpty();
+        offer.TotalCost.Should().Be(new Money(700m, "EUR"));
+    }
+
+    [Fact]
+    public void SingleTicket_WithoutABagOnACabinOnlySearch_CostsNoEstimatedBag()
+    {
+        // Arrange — the traveller has no bag to check: a fare without one costs nothing more.
+        Ticket ticket = RoundTrip(1, 20);
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(Request(), ticket);
+
+        // Assert
+        offers.Should().ContainSingle().Which.AncillaryCosts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ViaPartition_OnACheckedBagSearch_AddsOneEstimatedBagPerTicketWithoutOne()
+    {
+        // Arrange — the round trip and the way out lack a bag, the way back has one: two bags.
+        // One per journey would be three, one on every ticket three as well, one on the fares
+        // that DO include a bag one.
+        Ticket[] tickets = [ToMadrid(80m, hour: 5), LongHaul(), Bagged(FromMadrid(90m, hour: 19))];
+
+        // Act
+        IReadOnlyList<Offer> offers = Composer.Compose(WithABag(), tickets, [ViaMadridPlan(LegPricing.OneWays)]);
+
+        // Assert
+        Costs(offers.Should().ContainSingle().Subject).Should().Equal(
+            (AncillaryKind.CheckedBag, Bag),
+            (AncillaryKind.CheckedBag, Bag));
+    }
+
+    [Fact]
+    public void SingleTicket_SoldWithAndWithoutABag_SelectsTheCheaperOnceTheBagIsBought()
+    {
+        // Arrange — the same flights: 680 without a bag is 725 once it is bought, more than the
+        // 700 fare that includes one. Comparing the fares alone would select the 680.
+        Ticket withoutABag = RoundTrip(1, 20) with
+        {
+            Price = new Money(680m, "EUR"),
+            Seller = new Seller("Opodo", SellerKind.Ota),
+        };
+        Ticket withABag = Bagged(RoundTrip(1, 20));
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(WithABag(), withoutABag, withABag);
+
+        // Assert
+        OfferedTicket offered = offers.Should().ContainSingle().Which.Tickets.Should().ContainSingle().Subject;
+        offered.Selected.Should().BeSameAs(withABag);
+        offered.Alternatives.Should().ContainSingle().Which.Should().BeSameAs(withoutABag);
+    }
+
+    [Fact]
+    public void ViaPartition_KeepingOneWayOutPerAnchor_KeepsTheCheaperOnceTheBagIsBought()
+    {
+        // Arrange — two ways to Madrid: 100 without a bag (145 with it), 130 with one.
+        Ticket withoutABag = ToMadrid(100m, hour: 5);
+        Ticket withABag = Bagged(ToMadrid(130m, hour: 4));
+        Ticket longHaul = Bagged(LongHaul());
+        Ticket back = Bagged(FromMadrid(90m, hour: 19));
+
+        // Act
+        IReadOnlyList<Offer> offers = Composer.Compose(
+            WithABag(), [withoutABag, withABag, longHaul, back], [ViaMadridPlan(LegPricing.OneWays)], alternativesPerSide: 1);
+
+        // Assert
+        offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(withABag, longHaul, back);
+    }
+
+    [Fact]
+    public void ViaPartition_KeepingOneRoundTripPerAnchor_KeepsTheCheaperOnceTheBagIsBought()
+    {
+        // Arrange — two Paris⇄Madrid round trips: 150 without a bag (195 with it), 180 with one.
+        Ticket withoutABag = Flights.Ticket(150m, "EUR",
+            Flights.Journey("CDG", "MAD", At(1, 5), duration: 2),
+            Flights.Journey("MAD", "CDG", At(20, 19), duration: 2));
+        Ticket withABag = Bagged(Flights.Ticket(180m, "EUR",
+            Flights.Journey("CDG", "MAD", At(1, 4), duration: 2),
+            Flights.Journey("MAD", "CDG", At(20, 20), duration: 2)));
+        Ticket longHaul = Bagged(LongHaul());
+
+        // Act
+        IReadOnlyList<Offer> offers = Composer.Compose(
+            WithABag(), [withoutABag, withABag, longHaul], [ViaMadridPlan(LegPricing.RoundTrip)], alternativesPerSide: 1);
+
+        // Assert
+        offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(withABag, longHaul);
     }
 }

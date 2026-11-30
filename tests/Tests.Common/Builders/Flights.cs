@@ -30,6 +30,7 @@ public static class Flights
         MaxLayover = TimeSpan.FromHours(24),
         OvernightThreshold = TimeSpan.FromHours(10),
         EstimatedHotelNight = new Money(80m, "EUR"),
+        EstimatedCheckedBag = new Money(45m, "EUR"),
     };
 
     private static Airport Airport(string airportCode, string cityCode, string countryCode, string timezone, double lat, double lon) =>

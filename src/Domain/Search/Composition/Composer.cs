@@ -37,11 +37,10 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
 
         // Same flight fro many sellers, we keep the cheapest and we list the others
         List<OfferedTicket> offered = [.. tickets
-            .Where(t => request.Baggage == BaggageOption.CabinOnly || t.CheckedBagIncluded)
             .GroupBy(t => t.Key)
             .Select(sameFlights =>
             {
-                var bySeller = sameFlights.OrderBy(t => t.Price).ToList();
+                var bySeller = sameFlights.OrderBy(t => CostOf(t, request)).ToList();
                 return new OfferedTicket(bySeller[0], bySeller.Skip(1).ToList());
             })
         ];
@@ -111,7 +110,7 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
                 .Where(o => legs.IsRoundTripOn(o.Selected, side)
                     && Connects(o.Selected.FirstJourney, TravelDirection.Outward)
                     && Connects(o.Selected.ReturnJourney!, TravelDirection.Return))
-                .OrderBy(o => o.Selected.Price);
+                .OrderBy(o => CostOf(o.Selected, request));
 
             return [..
                 (connectingTo is null ? roundTrips : roundTrips.Take(alternativesPerSide))
@@ -121,7 +120,7 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
 
         List<OfferedTicket> OneWays(TravelDirection direction) => [.. offered
             .Where(o => legs.IsOneWayOn(o.Selected, side, direction) && Connects(o.Selected.FirstJourney, direction))
-            .OrderBy(o => o.Selected.Price)
+            .OrderBy(o => CostOf(o.Selected, request))
             .Take(alternativesPerSide)
         ];
 
@@ -197,10 +196,24 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
             costs.Add(Cost(AncillaryKind.HotelNight, $"Night at {c.At}", connectionPolicy.EstimatedHotelNight, request));
         }
 
+        foreach (Ticket ticket in offer.Tickets.Select(t => t.Selected).Where(t => !t.Includes(request.Baggage)))
+            costs.Add(Cost(AncillaryKind.CheckedBag, $"Checked bag {ticket.FirstJourney.Origin} → {ticket.FirstJourney.Destination}",
+                connectionPolicy.EstimatedCheckedBag, request));
+
         // For later purposes add transit rules with required documents (ESTA, eTA, visa costs) etc..
 
         return offer with { AncillaryCosts = costs, Warnings = warnings };
     }
+
+    /// <summary>
+    /// What a ticket costs this traveller: its fare, plus the estimated checked bag when they
+    /// want one and the fare does not include it. Every choice between tickets compares this,
+    /// not the fare: 680 without a bag loses to 700 with one once the bag costs 45.
+    /// </summary>
+    private Money CostOf(Ticket ticket, SearchRequest request) =>
+        ticket.Includes(request.Baggage)
+            ? ticket.Price
+            : ticket.Price + rates.Convert(connectionPolicy.EstimatedCheckedBag, request.Currency);
 
     private AncillaryCost Cost(AncillaryKind kind, string label, Money original, SearchRequest r) =>
         new(kind, label, rates.Convert(original, r.Currency), original);

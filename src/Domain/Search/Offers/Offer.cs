@@ -38,7 +38,7 @@ public sealed record Offer
     public Partition? Via { get; }
 
     /// <summary>
-    /// The ancillary cost outside of the tickets (document, transfer, hotel)
+    /// The ancillary cost outside of the tickets (document, transfer, hotel, checked bag)
     /// </summary>
     public IReadOnlyList<AncillaryCost> AncillaryCosts { get; init; } = [];
 
