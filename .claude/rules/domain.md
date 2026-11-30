@@ -9,6 +9,14 @@ paths:
 - Pure functions: `Planner`, `Composer` and `Ranker` take data and return data. Configuration (catalogs, policies) goes through the constructor. No repository interface, no injected service.
 - Names come from the README glossary. Missing term: ask, do not create a synonym. The same word never means two things (`Ticket.FirstJourney` is not `Offer.Outbound`).
 - Everything is immutable: records and readonly record structs, `init` at most, changes through `with`. No public setter, no mutable collection exposed.
+- Record equality stops at collections: a record compares its lists and sets BY REFERENCE.
+  Two `Ticket`s built from the same observation are not equal, and `Distinct()` keeps both.
+  This holds for every record that carries a collection (`Segment`, `Ticket`, `OfferedTicket`,
+  `Offer`, `PriceSighting`, `SearchRequest`, `HubProfile`, `PartitionSelection`,
+  `ConnectionPolicy`). Never use `==`, `Equals`, `Distinct()`, `GroupBy` or a `HashSet` on them;
+  go through the identity key: a flight by `Segment.PhysicalKey`, a journey by `Journey.Key`, a
+  ticket by `Ticket.Key`. Inside an `Offer`, journeys are compared by reference on purpose
+  (`ReferenceEqualityComparer`): the same journey bought twice is an error, not a duplicate.
 - Invariants are checked in the constructor: an invalid object cannot exist. An invariant
   violation throws `ArgumentException` — even when a user of the web interface can produce
   it. We would rather refuse the object than carry an incoherent one. Provisional: the day
