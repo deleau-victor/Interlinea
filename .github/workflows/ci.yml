@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Interlinea.slnx
+
+      - name: Build
+        run: dotnet build Interlinea.slnx -c Release --no-restore
+
+      - name: Check formatting
+        run: dotnet format whitespace Interlinea.slnx --verify-no-changes
+
+      - name: Test
+        run: dotnet test --solution Interlinea.slnx -c Release --no-build
