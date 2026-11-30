@@ -53,8 +53,8 @@ public sealed class PlannerTests
         new AirportCode("LIM"),
         ProbedOutbound,
         ProbedReturn,
-        new LegProfile(new Money(210m, Pivot), null, FlightsPerDay: 4.0),
-        new LegProfile(null, new Money(620m, Pivot), FlightsPerDay: 1.0),
+        new LegProfile(new Money(210m, Pivot), null, Journeys: 4, Days: 1),
+        new LegProfile(null, new Money(620m, Pivot), Journeys: 1, Days: 1),
         Yesterday);
 
     /// <summary>
@@ -182,8 +182,8 @@ public sealed class PlannerTests
         HubProfile fromMadrid = new(
             new AirportCode("MAD"), new HashSet<CityCode> { new("MAD") }, new AirportCode("LIM"),
             ProbedOutbound, ProbedReturn,
-            new LegProfile(new Money(210m, Pivot), null, FlightsPerDay: 4.0),
-            new LegProfile(null, new Money(620m, Pivot), FlightsPerDay: 1.0),
+            new LegProfile(new Money(210m, Pivot), null, Journeys: 4, Days: 1),
+            new LegProfile(null, new Money(620m, Pivot), Journeys: 1, Days: 1),
             Yesterday);
 
         // Act
@@ -392,8 +392,8 @@ public sealed class PlannerTests
         HubProfile midDecember = new(
             new AirportCode("MAD"), new HashSet<CityCode> { new("PAR") }, new AirportCode("LIM"),
             December(10, 12), December(29, 31),
-            new LegProfile(new Money(100m, Pivot), null, FlightsPerDay: 4.0),
-            new LegProfile(null, new Money(300m, Pivot), FlightsPerDay: 1.0),
+            new LegProfile(new Money(100m, Pivot), null, Journeys: 4, Days: 1),
+            new LegProfile(null, new Money(300m, Pivot), Journeys: 1, Days: 1),
             Now.AddHours(-1));
 
         // Act
@@ -793,8 +793,8 @@ public sealed class PlannerTests
     private static HubProfile MadridProbedAt(DateTimeOffset probedAt, decimal oneWays = 210m, decimal roundTrip = 620m) => new(
         new AirportCode("MAD"), new HashSet<CityCode> { new("PAR") }, new AirportCode("LIM"),
         ProbedOutbound, ProbedReturn,
-        new LegProfile(new Money(oneWays, Pivot), null, FlightsPerDay: 4.0),
-        new LegProfile(null, new Money(roundTrip, Pivot), FlightsPerDay: 1.0),
+        new LegProfile(new Money(oneWays, Pivot), null, Journeys: 4, Days: 1),
+        new LegProfile(null, new Money(roundTrip, Pivot), Journeys: 1, Days: 1),
         probedAt);
 
     private static PartitionSelection SelectFrom(params HubProfile[] profiles) =>

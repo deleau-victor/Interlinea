@@ -130,7 +130,7 @@ public sealed class Planner
                 .Count();
             int days = legs.Window(side, TravelDirection.Outward).DayCount + legs.Window(side, TravelDirection.Return).DayCount;
 
-            return new LegProfile(ToPivot(oneWays), ToPivot(Cheapest(roundTrips)), (double)distinctJourneys / days);
+            return new LegProfile(ToPivot(oneWays), ToPivot(Cheapest(roundTrips)), distinctJourneys, days);
         }
 
         return new HubProfile(

@@ -142,12 +142,9 @@ public sealed record HubProfile
 
     private TripSide AnchorFor(Money originFloor, Money destinationFloor)
     {
-        if (_originSide.FlightsPerDay != _destinationSide.FlightsPerDay)
-        {
-            return _originSide.FlightsPerDay < _destinationSide.FlightsPerDay
-                ? TripSide.Origin
-                : TripSide.Destination;
-        }
+        int frequency = _originSide.CompareFrequency(_destinationSide);
+        if (frequency != 0)
+            return frequency < 0 ? TripSide.Origin : TripSide.Destination;
 
         return originFloor > destinationFloor
             ? TripSide.Origin
