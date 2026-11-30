@@ -14,8 +14,20 @@ public sealed record ConnectionPolicy
     /// <summary>Maximum allowed time between two tickets</summary>
     public required TimeSpan MaxLayover { get; init; }
 
-    /// <summary>Minimum number of hours after which a night's stay is counted</summary>
+    /// <summary>
+    /// Minimum wait for a hotel night to be counted. Not enough on its own: the wait must also
+    /// span the night, see <see cref="SpendsTheNight"/>.
+    /// </summary>
     public required TimeSpan OvernightThreshold { get; init; }
+
+    /// <summary>Local time the night starts at, wherever the traveller waits.</summary>
+    public required TimeOnly NightStart { get; init; }
+
+    /// <summary>
+    /// Local time the night ends at. Earlier than <see cref="NightStart"/> when the night
+    /// crosses midnight: 23:00 to 05:00.
+    /// </summary>
+    public required TimeOnly NightEnd { get; init; }
 
     /// <summary>Estimated cost of a night at a hotel</summary>
     public required Money EstimatedHotelNight { get; init; }
@@ -63,6 +75,30 @@ public sealed record ConnectionPolicy
         TimeSpan? minimum = MinimumSelfTransfer(arrivalAirport, departureAirport, baggage);
         TimeSpan layover = departure - arrival;
         return minimum is not null && layover >= minimum && layover <= MaxLayover;
+    }
+
+    /// <summary>
+    /// Does a wait at one airport call for a hotel night? It must last at least
+    /// <see cref="OvernightThreshold"/> AND hold a whole night, in the airport's local time.
+    /// </summary>
+    /// <remarks>
+    /// Landing in Madrid at 08:00 and leaving at 19:00 is eleven hours in the day: no hotel.
+    /// Landing at 22:00 and leaving at 06:00 holds the night but is only eight hours: the
+    /// traveller waits in the terminal. Landing at 22:00 and leaving at 09:00 is both.
+    /// </remarks>
+    /// <param name="arrival">The arrival, carrying the local offset of the airport.</param>
+    /// <param name="departure">The next departure, from the same airport.</param>
+    public bool SpendsTheNight(DateTimeOffset arrival, DateTimeOffset departure)
+    {
+        if (departure - arrival < OvernightThreshold)
+            return false;
+
+        // The first night to start once landed: one that started before cannot be held whole,
+        // and if this one is not, no later one is. TimeOnly subtraction runs round the clock,
+        // so it also measures a night from 23:00 to 05:00.
+        DateTimeOffset nightfall = arrival + (NightStart - TimeOnly.FromTimeSpan(arrival.TimeOfDay));
+        DateTimeOffset dawn = nightfall + (NightEnd - NightStart);
+        return dawn <= departure;
     }
 
     /// <summary>The known land route between two airports, if any</summary>

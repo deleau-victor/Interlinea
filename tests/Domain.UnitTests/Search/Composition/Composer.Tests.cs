@@ -2,6 +2,7 @@ using Domain.Search;
 using Domain.Search.Composition;
 using Domain.Search.Offers;
 using Domain.Search.Offers.AncillaryCosts;
+using Domain.Search.Offers.Warnings;
 using Domain.Search.Planning.Partitions;
 
 namespace Domain.UnitTests.Search.Composition;
@@ -229,6 +230,49 @@ public sealed class ComposerTests
 
         // Assert
         offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(tickets);
+    }
+
+    // —————————————————————— HOTEL NIGHT TESTS ——————————————————————
+
+    [Fact]
+    public void ViaPartition_WithALongWaitInTheDay_CostsNoHotelNight()
+    {
+        // Arrange & Act — landing in Madrid at 10:00, leaving for Lima at 21:00: eleven hours
+        // in the day. The duration alone would count a night.
+        (IReadOnlyList<Offer> offers, _) = ViaMadrid(At(1, 8), At(1, 21), At(20, 18));
+
+        // Assert
+        Offer offer = offers.Should().ContainSingle().Subject;
+        offer.AncillaryCosts.Should().BeEmpty();
+        offer.Warnings.Should().Equal(new SelfTransferWarning(2));
+    }
+
+    [Fact]
+    public void ViaPartition_WithAShortWaitHoldingTheNight_CostsNoHotelNight()
+    {
+        // Arrange & Act — landing in Madrid at 22:00, leaving for Lima the next day at 06:00:
+        // eight hours in the terminal. The night alone would count a hotel.
+        (IReadOnlyList<Offer> offers, _) = ViaMadrid(At(1, 20), At(2, 6), At(20, 18));
+
+        // Assert
+        Offer offer = offers.Should().ContainSingle().Subject;
+        offer.AncillaryCosts.Should().BeEmpty();
+        offer.Warnings.Should().Equal(new SelfTransferWarning(2));
+    }
+
+    [Fact]
+    public void ViaPartition_WithALongWaitHoldingTheNight_CostsOneHotelNight()
+    {
+        // Arrange & Act — landing in Madrid at 20:00, leaving for Lima the next day at 08:00.
+        (IReadOnlyList<Offer> offers, _) = ViaMadrid(At(1, 18), At(2, 8), At(20, 18));
+
+        // Assert
+        Offer offer = offers.Should().ContainSingle().Subject;
+        Costs(offer).Should().Equal((AncillaryKind.HotelNight, new Money(80m, "EUR")));
+        offer.Warnings.Should().Equal(
+            new SelfTransferWarning(2),
+            new OvernightLayoverWarning(new AirportCode("MAD"), TimeSpan.FromHours(12)));
+        offer.TotalCost.Should().Be(new Money(750m, "EUR"));
     }
 
     // —————————————————————— CHECKED BAG TESTS ——————————————————————

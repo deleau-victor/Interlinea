@@ -29,6 +29,8 @@ public static class Flights
         SelfTransferCheckedBag = TimeSpan.FromHours(4),
         MaxLayover = TimeSpan.FromHours(24),
         OvernightThreshold = TimeSpan.FromHours(10),
+        NightStart = new TimeOnly(0, 0),
+        NightEnd = new TimeOnly(5, 0),
         EstimatedHotelNight = new Money(80m, "EUR"),
         EstimatedCheckedBag = new Money(45m, "EUR"),
     };

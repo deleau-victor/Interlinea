@@ -190,7 +190,8 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
                 costs.Add(Cost(AncillaryKind.GroundTransfer, $"Transfer {transfer.From} → {transfer.To}", transfer.Cost, request));
         }
 
-        foreach (Connection? c in offer.Connections.Where(c => c.Kind == ConnectionKind.SelfTransfer && c.Layover >= connectionPolicy.OvernightThreshold))
+        foreach (Connection? c in offer.Connections.Where(c => c.Kind == ConnectionKind.SelfTransfer
+            && connectionPolicy.SpendsTheNight(c.Arriving.ArrivalAt, c.Departing.DepartureAt)))
         {
             warnings.Add(new OvernightLayoverWarning(c.At, c.Layover));
             costs.Add(Cost(AncillaryKind.HotelNight, $"Night at {c.At}", connectionPolicy.EstimatedHotelNight, request));
