@@ -73,7 +73,7 @@ internal static class SearchEndpoints
     }
 
     private static async Task<Results<Ok<SearchStatusDto>, NotFound>> StatusAsync(
-        Guid id, InterlineaDbContext db, CancellationToken cancellation)
+        Guid id, InterlineaDbContext db, SearchProgress progress, CancellationToken cancellation)
     {
         SearchEntity? search = await db.Searches.SingleOrDefaultAsync(s => s.Id == id, cancellation);
         if (search is null)
@@ -85,9 +85,10 @@ internal static class SearchEndpoints
         List<string> offers = await db.Offers.Where(offer => offer.SearchId == id).OrderBy(offer => offer.Rank)
             .Select(offer => offer.Body).ToListAsync(cancellation);
 
+        SearchStanding standing = await progress.StandingOfAsync(search, cancellation);
         return TypedResults.Ok(new SearchStatusDto(
-            search.Id, search.Status, search.Phase, new ProgressDto(done, planned),
-            EstimatedCompletionAt: null, ResumesAt: null, search.PauseReason,
+            search.Id, standing.Status, search.Phase, new ProgressDto(done, planned),
+            standing.EstimatedCompletionAt, standing.ResumesAt, standing.PauseReason,
             [.. offers.Select(ContractJson.Deserialize<OfferDto>)]));
     }
 }

@@ -26,6 +26,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     private readonly Func<string> _connectionString;
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly TimeSpan _ratesDelay;
+    private readonly TimeProvider? _clock;
 
     public ApiFactory()
     {
@@ -34,11 +35,12 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
         _settings = new Dictionary<string, string>();
     }
 
-    private ApiFactory(string connectionString, IReadOnlyDictionary<string, string> settings, TimeSpan ratesDelay)
+    private ApiFactory(string connectionString, IReadOnlyDictionary<string, string> settings, TimeSpan ratesDelay, TimeProvider? clock)
     {
         _connectionString = () => connectionString;
         _settings = settings;
         _ratesDelay = ratesDelay;
+        _clock = clock;
     }
 
     /// <summary>The factory of the current test run.</summary>
@@ -52,11 +54,15 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     /// The Api creates the database when it migrates.
     /// </summary>
     /// <param name="ratesDelay">How long the rates server takes to answer, so that a test can act before it does.</param>
-    public ApiFactory WithOwnDatabase(IReadOnlyDictionary<string, string> settings, TimeSpan ratesDelay = default)
+    /// <param name="clock">The Api's clock, when the test moves time by hand.</param>
+    public ApiFactory WithOwnDatabase(IReadOnlyDictionary<string, string> settings, TimeSpan ratesDelay = default, TimeProvider? clock = null)
     {
         var connection = new NpgsqlConnectionStringBuilder(_connectionString()) { Database = $"test_{Guid.NewGuid():N}" };
-        return new ApiFactory(connection.ConnectionString, settings, ratesDelay);
+        return new ApiFactory(connection.ConnectionString, settings, ratesDelay, clock);
     }
+
+    /// <summary>The same Api started again, on the same database: what it remembers is what the base holds.</summary>
+    public ApiFactory Restarted() => new(_connectionString(), _settings, _ratesDelay, _clock);
 
     /// <remarks>
     /// The assembly's factory also builds its host here, once, before any test runs. Built on
@@ -85,8 +91,13 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
             builder.UseSetting(key, value);
 
         // The rates come from the sample: no test reaches the network.
-        builder.ConfigureTestServices(services => services.AddHttpClient(ExchangeRatesSource.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new RatesServer { Delay = _ratesDelay }.AnswersAlways(RatesServer.Sample())));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddHttpClient(ExchangeRatesSource.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new RatesServer { Delay = _ratesDelay }.AnswersAlways(RatesServer.Sample()));
+            if (_clock is not null)
+                services.AddSingleton(_clock);
+        });
     }
 
     /// <summary>A client presenting <paramref name="token"/>, or none.</summary>

@@ -26,6 +26,12 @@ internal sealed class JobEntity
 
     public DateTimeOffset? ClaimedUntil { get; set; }
 
+    /// <summary>When the last claim took the job: from there to <see cref="FinishedAt"/> is what a job costs.</summary>
+    public DateTimeOffset? ClaimedAt { get; set; }
+
+    /// <summary>When the job became done or abandoned.</summary>
+    public DateTimeOffset? FinishedAt { get; set; }
+
     /// <summary>
     /// The last claim of this job. A result answers one claim: posted twice, or after the job
     /// was claimed again, it is not applied a second time.

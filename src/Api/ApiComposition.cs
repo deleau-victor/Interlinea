@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Api.CircuitBreaker;
 using Api.Contracts;
 using Api.Currencies;
 using Api.Jobs;
@@ -18,7 +19,7 @@ internal static class ApiComposition
     public static WebApplicationBuilder AddInterlineaApi(this WebApplicationBuilder builder)
     {
         builder.AddServiceDefaults();
-        builder.Services.AddOpenApi();
+        builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerTokenDocument>());
         builder.Services.AddApiTokens();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddOptions<JobOptions>()
@@ -29,6 +30,7 @@ internal static class ApiComposition
         builder.Services.AddReferenceData(builder.Configuration);
         builder.Services.AddExchangeRates();
         builder.Services.AddOrchestration();
+        builder.Services.AddCircuitBreaker();
         builder.Services.AddDbContext<InterlineaDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("interlinea")));
         builder.Services.ConfigureHttpJsonOptions(options =>

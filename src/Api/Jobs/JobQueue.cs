@@ -1,3 +1,4 @@
+using Api.CircuitBreaker;
 using Api.Contracts;
 using Api.Persistence;
 using Api.Searches;
@@ -33,18 +34,24 @@ internal readonly record struct ResultOutcome(LeaseOutcome Outcome, string? Prob
 /// The single queue the worker serves, first queued first served, kept in the base: a job is
 /// claimed under a lease, and comes back to the queue when its lease runs out without news.
 /// </summary>
-internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOptions<JobOptions> options)
+internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOptions<JobOptions> options, Breaker breaker)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
     private JobOptions Options => options.Value;
 
-    /// <summary>The oldest job free to take, leased; <see langword="null"/> when none came within <c>Jobs:ClaimWait</c>.</summary>
+    /// <summary>
+    /// The oldest job free to take, leased; <see langword="null"/> when none came within
+    /// <c>Jobs:ClaimWait</c>, or at once while the worker must take nothing (see <see cref="Breaker"/>).
+    /// </summary>
+    /// <remarks>Asked again before every attempt: a detection may come back while this claim waits.</remarks>
     public async Task<JobEntity?> ClaimAsync(CancellationToken cancellation)
     {
         DateTimeOffset deadline = clock.GetUtcNow() + Options.ClaimWait;
         while (true)
         {
+            if (await breaker.HaltAsync(cancellation) is not null)
+                return null;
             if (await TryClaimAsync(cancellation) is { } job)
                 return job;
 
@@ -78,6 +85,7 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
 
         job.Status = JobStatus.Claimed;
         job.LeaseId = Guid.NewGuid();
+        job.ClaimedAt = now;
         job.ClaimedUntil = now + Options.LeaseDuration;
         await db.SaveChangesAsync(cancellation);
         // The first job of a search taken: the search is under way.
@@ -126,7 +134,7 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         {
             ResultStatus.Done => await RecordAsync(job, result, cancellation),
             ResultStatus.Failed => CountFailure(job, result.Reason),
-            ResultStatus.Degraded => Requeue(job),
+            ResultStatus.Degraded => await DegradeAsync(job, cancellation),
             _ => $"Unknown result status {result.Status}.",
         };
         if (problem is not null)
@@ -145,12 +153,16 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         job.Attempts++;
         job.FailureReason = reason;
         job.Status = job.Attempts >= Options.MaxAttempts ? JobStatus.Abandoned : JobStatus.Queued;
+        if (job.Status == JobStatus.Abandoned)
+            job.FinishedAt = clock.GetUtcNow();
         return null;
     }
 
-    private static string? Requeue(JobEntity job)
+    /// <summary>Google served its degraded regime: the job goes back to the queue, and the breaker opens.</summary>
+    private async Task<string?> DegradeAsync(JobEntity job, CancellationToken cancellation)
     {
         job.Status = JobStatus.Queued;
+        await breaker.OpenAsync(cancellation);
         return null;
     }
 
@@ -166,7 +178,7 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         {
             return job.Kind == JobKind.Search
                 ? RecordSightings(job, result, currency, now)
-                : RecordTickets(job, result, currency);
+                : RecordTickets(job, result, currency, now);
         }
         catch (Exception refused) when (refused is ArgumentException or FormatException)
         {
@@ -199,10 +211,11 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
 
         db.Sightings.AddRange(sightings);
         job.Status = JobStatus.Done;
+        job.FinishedAt = now;
         return null;
     }
 
-    private string? RecordTickets(JobEntity job, ResultRequest result, CurrencyCode currency)
+    private string? RecordTickets(JobEntity job, ResultRequest result, CurrencyCode currency, DateTimeOffset now)
     {
         if (result.Sightings is not null)
             return "A verification job reads a booking panel: it reports tickets, not sightings.";
@@ -230,6 +243,7 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
 
         db.Tickets.AddRange(tickets);
         job.Status = JobStatus.Done;
+        job.FinishedAt = now;
         return null;
     }
 
