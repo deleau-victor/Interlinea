@@ -453,4 +453,135 @@ public sealed class PlannerTests
         // Assert
         anchors.Select(query => query.Baggage).Should().NotBeEmpty().And.OnlyContain(baggage => baggage == BaggageOption.CheckedBaggages);
     }
+
+    // —————————————————————— POSITIONING BOUNDS TESTS ——————————————————————
+    // Via Madrid, the Madrid⇄Lima round trip as the anchor: the Paris legs are sought around it.
+
+    private static PartitionPlan ViaMadridAnchoredOnLima(LegPricing parisSide) => new(
+        new Partition(new AirportCode("MAD"), parisSide, LegPricing.RoundTrip),
+        TripSide.Destination);
+
+    /// <summary>Madrid→Lima leaving at <paramref name="leavesMadrid"/>, Lima→Madrid landing 12 hours after <paramref name="leavesLima"/>.</summary>
+    private static Ticket Anchor(DateTimeOffset leavesMadrid, DateTimeOffset leavesLima, decimal price = 500m) =>
+        Flights.Ticket(price, Pivot,
+            Flights.Journey("MAD", "LIM", leavesMadrid),
+            Flights.Journey("LIM", "MAD", leavesLima));
+
+    /// <summary>Madrid on the 2nd at 12:00, back in Madrid on the 20th at 14:00.</summary>
+    private static Ticket AnchorOnTheSecond(decimal price = 500m) => Anchor(Day(2, 12), Day(20, 2), price);
+
+    private static PriceQuery OneWayQuery(string from, string to, int day, BaggageOption baggage = BaggageOption.CabinOnly) =>
+        new(new Route(from, to), TripType.OneWay, DateRange.Unique(new DateOnly(2026, 12, day)), null, baggage);
+
+    private static IReadOnlyList<PriceQuery> Positioning(
+        Ticket[] anchors, LegPricing parisSide = LegPricing.OneWays,
+        BaggageOption baggage = BaggageOption.CabinOnly, Money? bestKnownPrice = null) =>
+        NewPlanner().PositioningQueries(
+            Search(December(1, 3), [19], baggage: baggage), ViaMadridAnchoredOnLima(parisSide), anchors, bestKnownPrice);
+
+    [Fact]
+    public void PositioningQueries_InCabinOnly_BoundTheParisLegsTwoHoursFromTheAnchor()
+    {
+        // Arrange & Act — Paris→Madrid must land before the 12:00 departure, Madrid→Paris
+        // leave after the 14:00 arrival: "arrive before" on the way out, "depart after" back.
+        IReadOnlyList<PriceQuery> queries = Positioning([AnchorOnTheSecond()]);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 2) with { ArriveBefore = new TimeOnly(10, 0) },
+            OneWayQuery("MAD", "CDG", 20) with { DepartAfter = new TimeOnly(16, 0) },
+        });
+    }
+
+    [Fact]
+    public void PositioningQueries_WithACheckedBag_BoundTheParisLegsFourHoursFromTheAnchor()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = Positioning([AnchorOnTheSecond()], baggage: BaggageOption.CheckedBaggages);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 2, BaggageOption.CheckedBaggages) with { ArriveBefore = new TimeOnly(8, 0) },
+            OneWayQuery("MAD", "CDG", 20, BaggageOption.CheckedBaggages) with { DepartAfter = new TimeOnly(18, 0) },
+        });
+    }
+
+    [Fact]
+    public void PositioningQueries_WithABoundBeforeTheDepartureWindow_SkipsThatLegOnly()
+    {
+        // Arrange & Act — leaving Madrid on the 1st at 01:00, Paris→Madrid would have to land
+        // on November 30th at 23:00, before the first accepted departure.
+        IReadOnlyList<PriceQuery> queries = Positioning([Anchor(Day(1, 1), Day(20, 2))]);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("MAD", "CDG", 20) with { DepartAfter = new TimeOnly(16, 0) },
+        });
+    }
+
+    [Fact]
+    public void PositioningQueries_WithAnAnchorAtTheBestKnownPrice_QueriesNothing()
+    {
+        // Arrange & Act — 500 cannot beat an offer already found at 500.
+        IReadOnlyList<PriceQuery> queries = Positioning([AnchorOnTheSecond(500m)], bestKnownPrice: new Money(500m, Pivot));
+
+        // Assert
+        queries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PositioningQueries_WithAnAnchorBelowTheBestKnownPrice_QueriesAroundIt()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = Positioning([AnchorOnTheSecond(500m)], bestKnownPrice: new Money(501m, Pivot));
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 2) with { ArriveBefore = new TimeOnly(10, 0) },
+            OneWayQuery("MAD", "CDG", 20) with { DepartAfter = new TimeOnly(16, 0) },
+        });
+    }
+
+    [Fact]
+    public void PositioningQueries_WithTwoAnchorsOnTheSameDays_MergesIntoTheBoundsThatCoverBoth()
+    {
+        // Arrange — leaving Madrid at 12:00 or 15:00, landing back at 14:00 or 17:00. One query
+        // per leg covers both anchors: the LATEST "arrive before" (13:00, not 10:00) and the
+        // EARLIEST "depart after" (16:00, not 19:00).
+        Ticket[] anchors = [Anchor(Day(2, 12), Day(20, 2)), Anchor(Day(2, 15), Day(20, 5))];
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Positioning(anchors);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 2) with { ArriveBefore = new TimeOnly(13, 0) },
+            OneWayQuery("MAD", "CDG", 20) with { DepartAfter = new TimeOnly(16, 0) },
+        });
+    }
+
+    [Fact]
+    public void PositioningQueries_WithTheParisSideAsARoundTrip_BoundsBothItsDirections()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = Positioning([AnchorOnTheSecond()], parisSide: LegPricing.RoundTrip);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            new PriceQuery(
+                new Route("CDG", "MAD"), TripType.RoundTrip,
+                DateRange.Unique(new DateOnly(2026, 12, 2)), DateRange.Unique(new DateOnly(2026, 12, 20)),
+                BaggageOption.CabinOnly)
+            {
+                ArriveBefore = new TimeOnly(10, 0),
+                ReturnDepartAfter = new TimeOnly(16, 0),
+            },
+        });
+    }
 }
