@@ -72,7 +72,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     {
         builder.UseSetting("ConnectionStrings:interlinea", _connectionString())
             .UseSetting("Tokens:User", UserToken)
-            .UseSetting("Tokens:Worker", WorkerToken);
+            .UseSetting("Tokens:Worker", WorkerToken)
+            .UseSetting("ReferenceData:Airports", Path.Combine(AppContext.BaseDirectory, "ReferenceData", "optd_sample.csv"));
         foreach ((string key, string value) in _settings)
             builder.UseSetting(key, value);
     }

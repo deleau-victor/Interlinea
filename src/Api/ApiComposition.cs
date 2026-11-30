@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Api.Contracts;
 using Api.Jobs;
 using Api.Persistence;
+using Api.ReferenceData;
 using Api.Searches;
 using Api.Security;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ internal static class ApiComposition
             .Validate(jobs => jobs.IsValid, "Jobs: LeaseDuration > 0, ClaimWait >= 0 and MaxAttempts >= 1 are required.")
             .ValidateOnStart();
         builder.Services.AddScoped<JobQueue>();
+        builder.Services.AddReferenceData(builder.Configuration);
         builder.Services.AddDbContext<InterlineaDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("interlinea")));
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -43,6 +45,7 @@ internal static class ApiComposition
 
     public static WebApplication UseInterlineaApi(this WebApplication app)
     {
+        app.LoadReferenceData();
         app.UseAuthentication();
         app.UseAuthorization();
 

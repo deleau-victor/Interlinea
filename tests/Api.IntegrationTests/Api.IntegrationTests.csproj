@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- The samples of the Api ⇄ worker messages, read as the worker will send them. -->
     <None Include="../../contracts/*.json" LinkBase="contracts" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Real OpenTravelData rows: the tests never depend on the download. -->
+    <None Update="ReferenceData/optd_sample.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

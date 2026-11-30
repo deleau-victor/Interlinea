@@ -445,6 +445,8 @@ docs/superpowers/*
 src/Web/package-lock.json
 src/Web/node_modules/
 
-# Raw RabbitMQ secret files — ne jamais commiter, utiliser kubeseal
-k8s/**/rabbitmq-secret.yaml
+# Claude local settings
 .claude/settings.local.json
+
+# Reference Data
+src/Api/ReferenceData/optd_por_public.csv
