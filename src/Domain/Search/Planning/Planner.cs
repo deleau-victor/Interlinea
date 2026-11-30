@@ -111,7 +111,7 @@ public sealed class Planner
     /// <returns>The profile of the hub</returns>
     public HubProfile Profile(SearchRequest request, AirportCode hub, IEnumerable<PriceSighting> probeResults)
     {
-        var legs = new PartitionLegs(_airports, request, new Partition(hub, LegPricing.OneWays, LegPricing.OneWays));
+        var legs = new PartitionLegs(_airports, request, hub);
         var sightings = probeResults.ToList();
 
         LegProfile Measure(TripSide side)
@@ -152,7 +152,7 @@ public sealed class Planner
     /// <returns>The queries to execute to probe the hub</returns>
     public IReadOnlyList<PriceQuery> ProbeQueries(SearchRequest request, AirportCode hub)
     {
-        PartitionLegs legs = new(_airports, request, new Partition(hub, LegPricing.OneWays, LegPricing.OneWays));
+        PartitionLegs legs = new(_airports, request, hub);
         List<PriceQuery> queries = [];
 
         foreach (TripSide side in Sides)
@@ -177,7 +177,7 @@ public sealed class Planner
     /// <returns>The queries to execute in phase 1</returns>
     public IReadOnlyList<PriceQuery> AnchorQueries(SearchRequest request, PartitionPlan plan)
     {
-        PartitionLegs legs = new(_airports, request, plan.Partition);
+        PartitionLegs legs = new(_airports, request, plan.Partition.Hub);
         return Merge(SideQueries(legs, plan.AnchorSide, plan.Partition.PricingOf(plan.AnchorSide), request.Baggage));
     }
 
@@ -206,7 +206,7 @@ public sealed class Planner
     /// <returns>The queries to execute</returns>
     public IReadOnlyList<PriceQuery> PositioningQueries(SearchRequest request, PartitionPlan plan, IEnumerable<Ticket> fetched, Money? bestKnownPrice)
     {
-        PartitionLegs legs = new(_airports, request, plan.Partition);
+        PartitionLegs legs = new(_airports, request, plan.Partition.Hub);
         AnchorSet anchors = AnchorsOf(legs, plan, fetched, bestKnownPrice);
         TripSide other = plan.OtherSide;
         var queries = new List<PriceQuery>();
@@ -257,7 +257,7 @@ public sealed class Planner
     public IReadOnlyList<PriceQuery> OvernightQueries(SearchRequest request, PartitionPlan plan, IEnumerable<Ticket> fetched, Money? bestKnownPrice)
     {
         List<Ticket> tickets = [.. fetched];
-        PartitionLegs legs = new(_airports, request, plan.Partition);
+        PartitionLegs legs = new(_airports, request, plan.Partition.Hub);
         AnchorSet anchors = AnchorsOf(legs, plan, tickets, bestKnownPrice);
         TripSide other = plan.OtherSide;
         var queries = new List<PriceQuery>();
@@ -357,7 +357,7 @@ public sealed class Planner
         TripSide side = plan.AnchorSide;
         List<Ticket>? affordable = [.. fetched.Where(t => bestKnownPrice is not { } best || t.Price < best)];
 
-        if (legs.Partition.PricingOf(side) == LegPricing.RoundTrip)
+        if (plan.Partition.PricingOf(side) == LegPricing.RoundTrip)
         {
             var pairs = affordable
                 .Where(t => legs.IsRoundTripOn(t, side))

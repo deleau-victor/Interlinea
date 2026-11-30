@@ -73,10 +73,10 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
     /// </summary>
     private IEnumerable<Offer> ViaPartition(SearchRequest request, PartitionPlan plan, IReadOnlyList<OfferedTicket> offered, int alternativesPerSide)
     {
-        var legs = new PartitionLegs(airports, request, plan.Partition);
+        var legs = new PartitionLegs(airports, request, plan.Partition.Hub);
 
-        foreach (SideOption anchor in SideOptions(request, legs, plan.AnchorSide, offered, alternativesPerSide, connectingTo: null))
-            foreach (SideOption other in SideOptions(request, legs, plan.OtherSide, offered, alternativesPerSide, connectingTo: anchor))
+        foreach (SideOption anchor in SideOptions(request, legs, plan.AnchorSide, plan.Partition.PricingOf(plan.AnchorSide), offered, alternativesPerSide, connectingTo: null))
+            foreach (SideOption other in SideOptions(request, legs, plan.OtherSide, plan.Partition.PricingOf(plan.OtherSide), offered, alternativesPerSide, connectingTo: anchor))
             {
                 (SideOption? origin, SideOption? destination) = plan.AnchorSide == TripSide.Origin ? (anchor, other) : (other, anchor);
                 OfferedTicket[] tickets = [.. origin.Tickets.Concat(destination.Tickets).OrderBy(t => t.Selected.FirstJourney.DepartureAt)];
@@ -97,6 +97,7 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
         SearchRequest request,
         PartitionLegs legs,
         TripSide side,
+        LegPricing pricing,
         IReadOnlyList<OfferedTicket> offered,
         int alternativesPerSide,
         SideOption? connectingTo)
@@ -104,7 +105,7 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
         bool Connects(Journey journey, TravelDirection direction) =>
             connectingTo is null || ConnectsTo(connectingTo, journey, side, direction, request.Baggage);
 
-        if (legs.Partition.PricingOf(side) == LegPricing.RoundTrip)
+        if (pricing == LegPricing.RoundTrip)
         {
             IOrderedEnumerable<OfferedTicket> roundTrips = offered
                 .Where(o => legs.IsRoundTripOn(o.Selected, side)

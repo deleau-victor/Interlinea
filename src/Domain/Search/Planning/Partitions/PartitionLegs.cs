@@ -19,16 +19,15 @@ internal sealed class PartitionLegs
     private readonly CityCode _hubCity;
 
     /// <exception cref="KeyNotFoundException">The hub or one of the origins is missing from the airport catalog.</exception>
-    public PartitionLegs(AirportCatalog airports, SearchRequest request, Partition partition)
+    public PartitionLegs(AirportCatalog airports, SearchRequest request, AirportCode hub)
     {
         _airports = airports;
         _request = request;
-        Partition = partition;
+        Hub = hub;
 
         _origins = [.. request.Origins.OrderBy(o => o.Value, StringComparer.Ordinal)];
-        _hubCity = airports.Get(partition.Hub).CityCode;
+        _hubCity = airports.Get(hub).CityCode;
         OriginCityCodes = OriginCityKey.Cities(airports, request.Origins);
-        OriginCities = OriginCityKey.Of(OriginCityCodes);
     }
 
     /// <summary>
@@ -38,15 +37,10 @@ internal sealed class PartitionLegs
         Array.AsReadOnly([TravelDirection.Outward, TravelDirection.Return]);
 
     /// <summary>
-    /// The partition these legs belong to.
+    /// The intermediate airport the legs meet at. A leg also matches any other airport of its
+    /// city: Orly for a Roissy hub.
     /// </summary>
-    public Partition Partition { get; }
-
-    /// <summary>
-    /// The distinct city codes of the requested origins, sorted ordinally and comma-separated.
-    /// Used to make a cache key.
-    /// </summary>
-    public string OriginCities { get; }
+    public AirportCode Hub { get; }
 
     public IReadOnlySet<CityCode> OriginCityCodes { get; }
 
@@ -63,7 +57,7 @@ internal sealed class PartitionLegs
     /// <exception cref="ArgumentOutOfRangeException">The side/direction combination is not supported.</exception>
     public IReadOnlyList<Route> Routes(TripSide side, TravelDirection direction, AirportCode? hubAirport = null)
     {
-        AirportCode hub = hubAirport ?? Partition.Hub;
+        AirportCode hub = hubAirport ?? Hub;
         return (side, direction) switch
         {
             (TripSide.Origin, TravelDirection.Outward) => [.. _origins.Select(o => new Route(o, hub))],
@@ -162,7 +156,7 @@ internal sealed class PartitionLegs
     // must match the exact airport codes requested by the user.
     // Unknown airports never match instead of throwing.
     private bool AtHub(AirportCode airport) =>
-        airport == Partition.Hub
+        airport == Hub
         || (_airports.TryGet(airport, out Airport? a) && a.CityCode == _hubCity);
 
     private bool IsOrigin(AirportCode airport) => _request.Origins.Contains(airport);
