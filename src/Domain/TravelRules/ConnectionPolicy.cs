@@ -5,45 +5,105 @@ namespace Domain.TravelRules;
 /// </summary>
 public sealed record ConnectionPolicy
 {
+    /// <param name="selfTransferCabinOnly">Minimum time between two tickets with carry-on baggage only.</param>
+    /// <param name="selfTransferCheckedBag">Minimum time between two tickets with a checked bag to recheck.</param>
+    /// <param name="maxLayover">Maximum time between two tickets.</param>
+    /// <param name="overnightThreshold">Minimum wait for a hotel night to be counted.</param>
+    /// <param name="nightStart">Local time the night starts at.</param>
+    /// <param name="nightEnd">Local time the night ends at.</param>
+    /// <param name="estimatedHotelNight">Estimated cost of a night at a hotel.</param>
+    /// <param name="estimatedCheckedBag">Estimated cost of a checked bag bought as an option.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The cabin-only margin is not positive, the checked-bag margin is shorter than it, the
+    /// maximum layover is shorter than the checked-bag margin, or the overnight threshold is not
+    /// positive or exceeds the maximum layover.
+    /// </exception>
+    /// <exception cref="ArgumentException">The night starts when it ends: it would be held by every wait.</exception>
+    public ConnectionPolicy(
+        TimeSpan selfTransferCabinOnly,
+        TimeSpan selfTransferCheckedBag,
+        TimeSpan maxLayover,
+        TimeSpan overnightThreshold,
+        TimeOnly nightStart,
+        TimeOnly nightEnd,
+        Money estimatedHotelNight,
+        Money estimatedCheckedBag)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(selfTransferCabinOnly, TimeSpan.Zero);
+        // A bag to recheck never takes less time than none.
+        ArgumentOutOfRangeException.ThrowIfLessThan(selfTransferCheckedBag, selfTransferCabinOnly);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLayover, selfTransferCheckedBag);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(overnightThreshold, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(overnightThreshold, maxLayover);
+        if (nightStart == nightEnd)
+            throw new ArgumentException("The night must last: an empty one is held by every wait.", nameof(nightEnd));
+
+        SelfTransferCabinOnly = selfTransferCabinOnly;
+        SelfTransferCheckedBag = selfTransferCheckedBag;
+        MaxLayover = maxLayover;
+        OvernightThreshold = overnightThreshold;
+        NightStart = nightStart;
+        NightEnd = nightEnd;
+        EstimatedHotelNight = estimatedHotelNight;
+        EstimatedCheckedBag = estimatedCheckedBag;
+    }
+
     /// <summary>Minimum time between two flights when traveling with carry-on baggage only</summary>
-    public required TimeSpan SelfTransferCabinOnly { get; init; }
+    public TimeSpan SelfTransferCabinOnly { get; }
 
     /// <summary>Minimum time between two flights when traveling with checked baggages</summary>
-    public required TimeSpan SelfTransferCheckedBag { get; init; }
+    public TimeSpan SelfTransferCheckedBag { get; }
 
     /// <summary>Maximum allowed time between two tickets</summary>
-    public required TimeSpan MaxLayover { get; init; }
+    public TimeSpan MaxLayover { get; }
 
     /// <summary>
     /// Minimum wait for a hotel night to be counted. Not enough on its own: the wait must also
     /// span the night, see <see cref="SpendsTheNight"/>.
     /// </summary>
-    public required TimeSpan OvernightThreshold { get; init; }
+    public TimeSpan OvernightThreshold { get; }
 
     /// <summary>Local time the night starts at, wherever the traveller waits.</summary>
-    public required TimeOnly NightStart { get; init; }
+    public TimeOnly NightStart { get; }
 
     /// <summary>
     /// Local time the night ends at. Earlier than <see cref="NightStart"/> when the night
     /// crosses midnight: 23:00 to 05:00.
     /// </summary>
-    public required TimeOnly NightEnd { get; init; }
+    public TimeOnly NightEnd { get; }
 
     /// <summary>Estimated cost of a night at a hotel</summary>
-    public required Money EstimatedHotelNight { get; init; }
+    public Money EstimatedHotelNight { get; }
 
     /// <summary>
     /// Estimated cost of a checked bag bought as an option, counted once per ticket whose fare
     /// does not include one, a round trip included.
     /// </summary>
-    public required Money EstimatedCheckedBag { get; init; }
+    public Money EstimatedCheckedBag { get; }
 
     /// <summary>A margin specific to an airport and a type of baggage, it replaces the general margin</summary>
-    public IReadOnlyDictionary<(AirportCode Airport, BaggageOption Baggage), TimeSpan> AirportOverrides { get; init; }
-        = new Dictionary<(AirportCode, BaggageOption), TimeSpan>();
+    /// <remarks>Copied when set; each margin is positive and no longer than <see cref="MaxLayover"/>.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A margin is not positive or exceeds the maximum layover.</exception>
+    public IReadOnlyDictionary<(AirportCode Airport, BaggageOption Baggage), TimeSpan> AirportOverrides
+    {
+        get;
+        init => field = value.Values.All(margin => margin > TimeSpan.Zero && margin <= MaxLayover)
+            ? value.ToFrozenDictionary()
+            : throw new ArgumentOutOfRangeException(
+                nameof(AirportOverrides), "Every airport margin must be positive and no longer than the maximum layover.");
+    } = new Dictionary<(AirportCode, BaggageOption), TimeSpan>().ToFrozenDictionary();
 
     /// <summary>Known ground routes between airports in the same city</summary>
-    public IReadOnlyList<AirportTransfer> Transfers { get; init; } = [];
+    /// <remarks>Copied when set; at most one route from one airport to another.</remarks>
+    /// <exception cref="ArgumentException">Two routes join the same airports in the same direction.</exception>
+    public IReadOnlyList<AirportTransfer> Transfers
+    {
+        get;
+        init => field = value.DistinctBy(transfer => (transfer.From, transfer.To)).Count() == value.Count
+            ? [.. value]
+            : throw new ArgumentException(
+                "At most one ground route from one airport to another: which one would a connection pay for?", nameof(Transfers));
+    } = [];
 
     /// <summary>Minimum time between the arrival of one flight and the departure of the next</summary>
     /// <param name="arrival">Airport where the first ticket arrives</param>

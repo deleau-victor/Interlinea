@@ -23,17 +23,15 @@ public static class Flights
         Airport("LIM", "LIM", "PE", "America/Lima", -12.0219, -77.1143),
     ]);
 
-    public static ConnectionPolicy Policy { get; } = new()
-    {
-        SelfTransferCabinOnly = TimeSpan.FromHours(2),
-        SelfTransferCheckedBag = TimeSpan.FromHours(4),
-        MaxLayover = TimeSpan.FromHours(24),
-        OvernightThreshold = TimeSpan.FromHours(10),
-        NightStart = new TimeOnly(0, 0),
-        NightEnd = new TimeOnly(5, 0),
-        EstimatedHotelNight = new Money(80m, "EUR"),
-        EstimatedCheckedBag = new Money(45m, "EUR"),
-    };
+    public static ConnectionPolicy Policy { get; } = new(
+        selfTransferCabinOnly: TimeSpan.FromHours(2),
+        selfTransferCheckedBag: TimeSpan.FromHours(4),
+        maxLayover: TimeSpan.FromHours(24),
+        overnightThreshold: TimeSpan.FromHours(10),
+        nightStart: new TimeOnly(0, 0),
+        nightEnd: new TimeOnly(5, 0),
+        estimatedHotelNight: new Money(80m, "EUR"),
+        estimatedCheckedBag: new Money(45m, "EUR"));
 
     private static Airport Airport(string airportCode, string cityCode, string countryCode, string timezone, double lat, double lon) =>
         new(new AirportCode(airportCode), airportCode, new CityCode(cityCode), new CountryCode(countryCode), timezone, new GeoPoint(lat, lon));
