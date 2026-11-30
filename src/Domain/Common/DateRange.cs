@@ -5,6 +5,9 @@ namespace Domain.Common;
 /// </summary>
 public sealed record DateRange(DateOnly From, DateOnly To)
 {
+    /// <summary>The first date of the range. Read-only: <see cref="To"/> is checked against it.</summary>
+    public DateOnly From { get; } = From;
+
     public DateOnly To { get; } = To >= From
         ? To
         : throw new ArgumentException("The end date (To) must be greater than or equal to the start date (From).", nameof(To));

@@ -8,6 +8,9 @@ namespace Domain.Search.Planning.Partitions;
 /// <param name="RoundTripOnlyAboveKm">The threshold above the flights will only be searched in RT</param>
 public sealed record ProbePolicy(double OneWaysOnlyBelowKm, double RoundTripOnlyAboveKm)
 {
+    /// <summary>Read-only: <see cref="RoundTripOnlyAboveKm"/> is checked against it.</summary>
+    public double OneWaysOnlyBelowKm { get; } = OneWaysOnlyBelowKm;
+
     public double RoundTripOnlyAboveKm { get; } = RoundTripOnlyAboveKm >= OneWaysOnlyBelowKm
         ? RoundTripOnlyAboveKm
         : throw new ArgumentException("The long-haul threshold must exceed the short-haul threshold.", nameof(RoundTripOnlyAboveKm));

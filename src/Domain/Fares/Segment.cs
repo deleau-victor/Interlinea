@@ -13,6 +13,12 @@ public sealed record Segment(
     #region  ——————————— Invariants ———————————
     public IReadOnlyList<FlightDesignator> Codeshares { get; } = [.. Codeshares];
 
+    /// <summary>The departure airport. Read-only: <see cref="To"/> is checked against it.</summary>
+    public AirportCode From { get; } = From;
+
+    /// <summary>The departure instant. Read-only: <see cref="ArrivalAt"/> is checked against it.</summary>
+    public DateTimeOffset DepartureAt { get; } = DepartureAt;
+
     public AirportCode To { get; } = To != From
         ? To
         : throw new ArgumentException("A segment cannot arrive at it's departure airport.", nameof(To));

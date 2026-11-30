@@ -22,6 +22,12 @@ public sealed record TripCandidate(
     DateOnly Departure,
     DateOnly? Return)
 {
+    /// <summary>The departure airport. Read-only: <see cref="Destination"/> is checked against it.</summary>
+    public AirportCode Origin { get; } = Origin;
+
+    /// <summary>The date the outbound journey leaves on. Read-only: <see cref="Return"/> is checked against it.</summary>
+    public DateOnly Departure { get; } = Departure;
+
     /// <summary>
     /// The arrival airport, which is never one of the departure airports.
     /// </summary>

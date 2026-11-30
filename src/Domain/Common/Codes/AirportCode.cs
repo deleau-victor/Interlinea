@@ -5,13 +5,19 @@ namespace Domain.Common.Codes;
 /// </summary>
 public readonly record struct AirportCode
 {
-    public string Value { get; }
+    private readonly string? _value;
+
+    /// <summary>The code itself.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The code is <see langword="default"/>: its constructor, and so its validation, never ran.
+    /// </exception>
+    public string Value => _value ?? throw new InvalidOperationException("This AirportCode was never initialized: it is a default value.");
 
     public AirportCode(string value)
     {
         if (value is not { Length: 3 } || !value.All(char.IsAsciiLetterUpper))
             throw new ArgumentException($"Invalid IATA airport code: '{value}'.", nameof(value));
-        Value = value;
+        _value = value;
     }
 
     public static implicit operator AirportCode(string value) => new(value);
