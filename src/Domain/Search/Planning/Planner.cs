@@ -70,7 +70,9 @@ public sealed class Planner
             .Where(p =>
                 p.Destination == request.Destination
                 && p.OriginCities == originCities
-                && request.RequestedAt - p.ProbedAt <= _hubProfileTtl)
+                && request.RequestedAt - p.ProbedAt <= _hubProfileTtl
+                && p.OutboundWindow.Covers(request.OutboundDates)
+                && p.ReturnWindow.Covers(request.ReturnDates))
             .GroupBy(p => p.Hub)
             .ToDictionary(g => g.Key, g => g.MaxBy(p => p.ProbedAt)!);
 
@@ -131,12 +133,20 @@ public sealed class Planner
             return new LegProfile(ToPivot(oneWays), ToPivot(Cheapest(roundTrips)), (double)distinctJourneys / days);
         }
 
-        return new HubProfile(hub, legs.OriginCityCodes, request.Destination, Measure(TripSide.Origin), Measure(TripSide.Destination), request.RequestedAt);
+        return new HubProfile(
+            hub, legs.OriginCityCodes, request.Destination, request.OutboundDates, request.ReturnDates,
+            Measure(TripSide.Origin), Measure(TripSide.Destination), request.RequestedAt);
     }
 
     /// <summary>
     /// The research to do, para probe a hub
     /// </summary>
+    /// <remarks>
+    /// Always cabin only, whatever the request's baggage. A profile measures what the ticket
+    /// costs, which is what varies between hubs; a checked bag is a near fixed cost on a given
+    /// kind of flight. A cabin-only floor is still a lower bound for a checked-baggage search,
+    /// so one profile serves both options and pruning stays safe.
+    /// </remarks>
     /// <param name="request">The user request</param>
     /// <param name="hub">The airport we want to probe</param>
     /// <returns>The queries to execute to probe the hub</returns>
@@ -149,7 +159,7 @@ public sealed class Planner
         {
             double distance = legs.Routes(side, TravelDirection.Outward).Max(route => _airports.DistanceKm(route.From, route.To));
             foreach (LegPricing pricing in _probes.ModesFor(distance))
-                queries.AddRange(SideQueries(request, legs, side, pricing));
+                queries.AddRange(SideQueries(legs, side, pricing, BaggageOption.CabinOnly));
         }
 
         return Merge(queries);
@@ -168,7 +178,7 @@ public sealed class Planner
     public IReadOnlyList<PriceQuery> AnchorQueries(SearchRequest request, PartitionPlan plan)
     {
         PartitionLegs legs = new(_airports, request, plan.Partition);
-        return Merge(SideQueries(request, legs, plan.AnchorSide, plan.Partition.PricingOf(plan.AnchorSide)));
+        return Merge(SideQueries(legs, plan.AnchorSide, plan.Partition.PricingOf(plan.AnchorSide), request.Baggage));
     }
 
     #endregion
@@ -376,16 +386,16 @@ public sealed class Planner
         ? _connections.AllowsSelfTransfer(candidate.Destination, candidate.ArrivalAt, anchor.Origin, anchor.DepartureAt, baggage)
         : _connections.AllowsSelfTransfer(anchor.Destination, anchor.ArrivalAt, candidate.Origin, candidate.DepartureAt, baggage);
 
-    private static IEnumerable<PriceQuery> SideQueries(SearchRequest r, PartitionLegs legs, TripSide side, LegPricing pricing)
+    private static IEnumerable<PriceQuery> SideQueries(PartitionLegs legs, TripSide side, LegPricing pricing, BaggageOption baggage)
     {
         IReadOnlyList<Route> outward = legs.Routes(side, TravelDirection.Outward);
         IReadOnlyList<Route> back = legs.Routes(side, TravelDirection.Return);
         (DateRange? outDates, DateRange? backDates) = (legs.Window(side, TravelDirection.Outward), legs.Window(side, TravelDirection.Return));
 
         return pricing == LegPricing.RoundTrip
-            ? outward.Select(route => new PriceQuery(route, TripType.RoundTrip, outDates, backDates, r.Baggage))
-            : outward.Select(route => new PriceQuery(route, TripType.OneWay, outDates, null, r.Baggage))
-                .Concat(back.Select(route => new PriceQuery(route, TripType.OneWay, backDates, null, r.Baggage)));
+            ? outward.Select(route => new PriceQuery(route, TripType.RoundTrip, outDates, backDates, baggage))
+            : outward.Select(route => new PriceQuery(route, TripType.OneWay, outDates, null, baggage))
+                .Concat(back.Select(route => new PriceQuery(route, TripType.OneWay, backDates, null, baggage)));
     }
 
     private static PriceQuery OneWay(Route route, DateOnly date, BaggageOption baggage) =>

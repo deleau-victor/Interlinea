@@ -31,6 +31,9 @@ public sealed record DateRange(DateOnly From, DateOnly To)
     /// <returns>A new DateRange instance with the extended range.</returns>
     public DateRange Extend(int daysBefore, int daysAfter) => new(From.AddDays(-daysBefore), To.AddDays(daysAfter));
 
+    /// <summary>Whether every date of <paramref name="other"/> is also in this range.</summary>
+    public bool Covers(DateRange other) => From <= other.From && To >= other.To;
+
     /// <summary>
     /// The numbers of days in the range
     /// </summary>

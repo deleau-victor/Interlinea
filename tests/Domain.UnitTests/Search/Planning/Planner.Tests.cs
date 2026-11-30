@@ -37,11 +37,22 @@ public sealed class PlannerTests
 
     private static DayOfWeek[] AllDays => Enum.GetValues<DayOfWeek>();
 
-    /// <summary>A profile for MAD held in the pivot currency: 210 of one-ways, then a 620 round trip.</summary>
+    /// <summary>The departure envelope of <see cref="Request"/>: the 1st to the 3rd.</summary>
+    private static DateRange ProbedOutbound => new(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 3));
+
+    /// <summary>The return envelope of <see cref="Request"/>: the 20th to the 22nd.</summary>
+    private static DateRange ProbedReturn => new(new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 22));
+
+    /// <summary>
+    /// A profile for MAD held in the pivot currency: 210 of one-ways, then a 620 round trip,
+    /// probed for the envelopes of <see cref="Request"/>.
+    /// </summary>
     private static HubProfile MadridProfile() => new(
         new AirportCode("MAD"),
         new HashSet<CityCode> { new("PAR") },
         new AirportCode("LIM"),
+        ProbedOutbound,
+        ProbedReturn,
         new LegProfile(new Money(210m, Pivot), null, FlightsPerDay: 4.0),
         new LegProfile(null, new Money(620m, Pivot), FlightsPerDay: 1.0),
         Yesterday);
@@ -170,6 +181,7 @@ public sealed class PlannerTests
         // Arrange — a profile probed from Madrid itself, read by a search leaving from Paris.
         HubProfile fromMadrid = new(
             new AirportCode("MAD"), new HashSet<CityCode> { new("MAD") }, new AirportCode("LIM"),
+            ProbedOutbound, ProbedReturn,
             new LegProfile(new Money(210m, Pivot), null, FlightsPerDay: 4.0),
             new LegProfile(null, new Money(620m, Pivot), FlightsPerDay: 1.0),
             Yesterday);
@@ -293,5 +305,152 @@ public sealed class PlannerTests
             (new Route("MAD", "LIM"), TripType.RoundTrip),
         ];
         Probed(probes).Should().BeEquivalentTo(expected);
+    }
+
+    // —————————————————————— DATE COVERAGE TESTS ——————————————————————
+
+    private static DateRange December(int from, int to) => new(new DateOnly(2026, 12, from), new DateOnly(2026, 12, to));
+
+    /// <summary>A search from Roissy to Lima whose dates and baggage each test states.</summary>
+    private static SearchRequest Search(
+        DateRange window,
+        int[] nights,
+        IEnumerable<DayOfWeek>? departureDays = null,
+        IEnumerable<DayOfWeek>? returnDays = null,
+        BaggageOption baggage = BaggageOption.CabinOnly) => new(
+        [new AirportCode("CDG")],
+        new AirportCode("LIM"),
+        window,
+        nights,
+        departureDays ?? AllDays,
+        returnDays ?? AllDays,
+        baggage,
+        Pivot,
+        Now);
+
+    private static PartitionSelection SelectFromMadridProfile(SearchRequest request) =>
+        NewPlanner().SelectPartitions(request, [new AirportCode("MAD")], [MadridProfile()], new Money(1100m, Pivot));
+
+    [Fact]
+    public void SelectPartitions_WithDeparturesBeyondTheProbedOnes_AsksToProbeTheHubAgain()
+    {
+        // Arrange — eighteen or nineteen nights from the 1st to the 4th, back on a Sunday, a
+        // Monday or a Tuesday only: the returns stay within the 20th-22nd the profile measured,
+        // and only the departures overrun it, by the 4th.
+        SearchRequest request = Search(December(1, 4), [18, 19],
+            returnDays: [DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday]);
+        request.OutboundDates.Should().Be(December(1, 4));
+        request.ReturnDates.Should().Be(December(20, 22));
+
+        // Act
+        PartitionSelection selection = SelectFromMadridProfile(request);
+
+        // Assert
+        selection.Retained.Should().BeEmpty();
+        selection.ToProbe.Should().Equal([new AirportCode("MAD")]);
+    }
+
+    [Fact]
+    public void SelectPartitions_WithReturnsBeyondTheProbedOnes_AsksToProbeTheHubAgain()
+    {
+        // Arrange — nineteen or twenty nights from the 1st to the 3rd: the departures are the
+        // ones the profile measured, and only the returns overrun it, by the 23rd.
+        SearchRequest request = Search(December(1, 3), [19, 20]);
+        request.OutboundDates.Should().Be(December(1, 3));
+        request.ReturnDates.Should().Be(December(20, 23));
+
+        // Act
+        PartitionSelection selection = SelectFromMadridProfile(request);
+
+        // Assert
+        selection.Retained.Should().BeEmpty();
+        selection.ToProbe.Should().Equal([new AirportCode("MAD")]);
+    }
+
+    [Fact]
+    public void SelectPartitions_WithDatesInsideTheProbedOnes_ReusesTheProfile()
+    {
+        // Arrange — leaving on the 2nd only, back on the 21st: a floor measured on the 1st-3rd
+        // and the 20th-22nd is a minimum over more flights, so still a lower bound here. A rule
+        // asking for the SAME dates would probe Madrid again for nothing.
+        SearchRequest request = Search(December(2, 2), [19]);
+
+        // Act
+        PartitionSelection selection = SelectFromMadridProfile(request);
+
+        // Assert
+        selection.Retained.Should().ContainSingle().Which.Floor.Should().Be(new Money(830m, Pivot));
+        selection.ToProbe.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SelectPartitions_WithANewerProfileOnOtherDates_ReusesTheOlderOneThatCovers()
+    {
+        // Arrange — a profile probed an hour ago for mid-December, cheaper at 100 + 300, and
+        // yesterday's profile for the dates searched, at 210 + 620. Keeping the newest per hub
+        // BEFORE checking the dates would drop yesterday's and probe Madrid again.
+        HubProfile midDecember = new(
+            new AirportCode("MAD"), new HashSet<CityCode> { new("PAR") }, new AirportCode("LIM"),
+            December(10, 12), December(29, 31),
+            new LegProfile(new Money(100m, Pivot), null, FlightsPerDay: 4.0),
+            new LegProfile(null, new Money(300m, Pivot), FlightsPerDay: 1.0),
+            Now.AddHours(-1));
+
+        // Act
+        PartitionSelection selection = NewPlanner().SelectPartitions(
+            Request(Pivot, "CDG"), [new AirportCode("MAD")], [MadridProfile(), midDecember], new Money(1100m, Pivot));
+
+        // Assert
+        selection.Retained.Should().ContainSingle().Which.Floor.Should().Be(new Money(830m, Pivot));
+        selection.ToProbe.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Profile_RecordsTheDateEnvelopesOfTheRequest()
+    {
+        // Arrange — Tuesday refused: the window opens on the 1st but the first departure is the
+        // 2nd. The envelopes are the 2nd-3rd and the 21st-22nd; the window would be the 1st-3rd,
+        // and the probed legs beyond the hub, widened by a day, the 2nd-4th and the 21st-23rd.
+        SearchRequest request = Search(December(1, 3), [19],
+            departureDays: AllDays.Where(day => day != DayOfWeek.Tuesday));
+
+        // Act
+        HubProfile profile = NewPlanner().Profile(request, new AirportCode("MAD"), []);
+
+        // Assert
+        profile.OutboundWindow.Should().Be(December(2, 3));
+        profile.ReturnWindow.Should().Be(December(21, 22));
+    }
+
+    // —————————————————————— BAGGAGE TESTS ——————————————————————
+
+    [Fact]
+    public void ProbeQueries_ForACheckedBaggageSearch_ProbesCabinOnly()
+    {
+        // Arrange — a hub profile measures what the TICKET costs; a bag is a near fixed cost on
+        // a given kind of flight. Probed cabin only, one profile serves both baggage options.
+        SearchRequest request = Search(December(1, 3), [19], baggage: BaggageOption.CheckedBaggages);
+
+        // Act
+        IReadOnlyList<PriceQuery> probes = NewPlanner().ProbeQueries(request, new AirportCode("MAD"));
+
+        // Assert
+        probes.Select(query => query.Baggage).Should().NotBeEmpty().And.OnlyContain(baggage => baggage == BaggageOption.CabinOnly);
+    }
+
+    [Fact]
+    public void AnchorQueries_ForACheckedBaggageSearch_KeepsTheRequestedBaggage()
+    {
+        // Arrange — only the probes ignore the bag: the anchor is a price the traveller may book.
+        SearchRequest request = Search(December(1, 3), [19], baggage: BaggageOption.CheckedBaggages);
+        var plan = new PartitionPlan(
+            new Partition(new AirportCode("MAD"), LegPricing.OneWays, LegPricing.RoundTrip),
+            TripSide.Destination);
+
+        // Act
+        IReadOnlyList<PriceQuery> anchors = NewPlanner().AnchorQueries(request, plan);
+
+        // Assert
+        anchors.Select(query => query.Baggage).Should().NotBeEmpty().And.OnlyContain(baggage => baggage == BaggageOption.CheckedBaggages);
     }
 }

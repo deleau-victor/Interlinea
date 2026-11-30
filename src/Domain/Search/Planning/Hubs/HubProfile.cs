@@ -11,6 +11,12 @@ namespace Domain.Search.Planning.Hubs;
 /// currency. Its floors are therefore held in a single pivot currency, and
 /// <see cref="Candidates(ExchangeRates, string)"/> is the only way to read them: it converts,
 /// so no caller can compare a cached floor against a price in a currency it was not measured in.
+/// <para>
+/// The floors are cabin-only ticket prices (see <see cref="Planner.ProbeQueries"/>), so a
+/// profile carries no baggage option. It does carry the dates it was measured on: a floor is a
+/// lower bound only for a search whose envelopes fall inside <see cref="OutboundWindow"/> and
+/// <see cref="ReturnWindow"/>.
+/// </para>
 /// </remarks>
 public sealed record HubProfile
 {
@@ -27,6 +33,17 @@ public sealed record HubProfile
     /// </summary>
     public string OriginCities { get; }
 
+    /// <summary>The departure envelope of the search the profile was probed for.</summary>
+    /// <remarks>
+    /// The request's envelope, not the windows the probes actually swept, which beyond the hub
+    /// are a day wider: the next search derives those same widened windows from its own
+    /// envelope, so comparing envelopes compares what was swept.
+    /// </remarks>
+    public DateRange OutboundWindow { get; }
+
+    /// <summary>The return envelope of the search the profile was probed for.</summary>
+    public DateRange ReturnWindow { get; }
+
     /// <summary>
     /// The pivot currency the measured floors are held in,
     /// or <see langword="null"/> when nothing was measured on either side.
@@ -36,6 +53,8 @@ public sealed record HubProfile
     /// <param name="hub">The observed hub.</param>
     /// <param name="origins">The origin city(ies).</param>
     /// <param name="destination">The destination.</param>
+    /// <param name="outboundWindow">The departure envelope of the search the profile was probed for.</param>
+    /// <param name="returnWindow">The return envelope of the search the profile was probed for.</param>
     /// <param name="originSide">The measures from the origin side.</param>
     /// <param name="destinationSide">The measures from the destination side.</param>
     /// <param name="probedAt">The date of the observation.</param>
@@ -44,12 +63,16 @@ public sealed record HubProfile
         AirportCode hub,
         IReadOnlySet<CityCode> origins,
         AirportCode destination,
+        DateRange outboundWindow,
+        DateRange returnWindow,
         LegProfile originSide,
         LegProfile destinationSide,
         DateTimeOffset probedAt)
     {
         Hub = hub;
         Destination = destination;
+        OutboundWindow = outboundWindow;
+        ReturnWindow = returnWindow;
         _originSide = originSide;
         _destinationSide = destinationSide;
         ProbedAt = probedAt;

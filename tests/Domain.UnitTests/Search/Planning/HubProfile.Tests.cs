@@ -11,6 +11,8 @@ public sealed class HubProfileTests
 
     private static HubProfile ProfileOf(LegProfile origin, LegProfile destination) => new(
         new AirportCode("MAD"), new HashSet<CityCode> { new("PAR") }, new AirportCode("LIM"),
+        new DateRange(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 3)),
+        new DateRange(new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 22)),
         origin, destination, ProbedAt);
 
     private static LegProfile Side(decimal oneWaysFloor, double flightsPerDay, string currency = "EUR") =>

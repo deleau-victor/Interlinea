@@ -6,6 +6,11 @@ namespace Domain.Search.Planning;
 /// The cache key for everything measured per departure point.
 /// Hub profiles are kept per city, not per airport, so that a profile probed from one airport of a city serves a search that accepts any airport of that same city.
 /// </summary>
+/// <remarks>
+/// A trade-off, not an identity: a profile probed from Roissy alone and read by a search from
+/// Roissy or Orly never saw the Orly flights, so its floor may be too high and prune a partition
+/// an Orly departure would have won. Accepted to save a probe sweep per airport of a city.
+/// </remarks>
 internal static class OriginCityKey
 {
     /// <summary>
