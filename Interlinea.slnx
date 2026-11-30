@@ -1,9 +1,10 @@
 <Solution>
   <Folder Name="/Source/">
-    <Project Path="src/Domain/Domain.csproj" Type="C#" />
+    <Project Path="src/Domain/Domain.csproj" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="tests/Domain.UnitTests/Domain.UnitTests.csproj" Type="C#" />
-    <Project Path="tests/Tests.Common/Tests.Common.csproj" Type="C#" />
+    <Project Path="tests/Domain.UnitTests/Domain.UnitTests.csproj" />
+    <Project Path="tests/Tests.Common/Tests.Common.csproj" />
+    <Project Path="tests/Architecture.UnitTests/Architecture.UnitTests.csproj" Type="C#" />
   </Folder>
 </Solution>

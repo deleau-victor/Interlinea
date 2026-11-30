@@ -42,9 +42,8 @@ Allowed dependencies between the domain's bounded contexts, and no others:
 - Reference, Fares, TravelRules -> Common
 - Search -> all
 
-`tests/Architecture.UnitTests` will enforce this list and will be the source of truth: if it
-fails, your code is wrong. It does not exist yet — until it does, the list above is
-unenforced, so check it by hand and say that you did.
+`tests/Architecture.UnitTests` enforces this list and is the source of truth: if it fails,
+your code is wrong.
 
 ## Domain
 
