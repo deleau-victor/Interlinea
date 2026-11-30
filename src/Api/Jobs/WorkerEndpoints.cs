@@ -1,4 +1,5 @@
 using Api.CircuitBreaker;
+using Api.Orchestration;
 using Api.Persistence;
 using Api.Security;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -55,13 +56,20 @@ internal static class WorkerEndpoints
         };
     }
 
+    /// <remarks>
+    /// The search moves on after the result is committed, and again on a repeated result: if
+    /// the first post failed past its commit, the worker's retry is what finishes the phase.
+    /// </remarks>
     private static async Task<Results<NoContent, NotFound, Conflict, ProblemHttpResult>> ResultAsync(
-        Guid id, ResultRequest request, JobQueue queue, CancellationToken cancellation)
+        Guid id, ResultRequest request, JobQueue queue, SearchOrchestrator orchestrator, CancellationToken cancellation)
     {
         if (Unsupported(request.Contract) is { } refused)
             return refused;
 
         ResultOutcome outcome = await queue.ApplyAsync(id, request, cancellation);
+        if (outcome.SearchId is { } searchId)
+            await orchestrator.AdvanceAsync(searchId, cancellation);
+
         return outcome.Outcome switch
         {
             LeaseOutcome.Applied or LeaseOutcome.AlreadyApplied => TypedResults.NoContent(),

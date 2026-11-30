@@ -1,11 +1,14 @@
 using Api.Contracts;
+using Api.Currencies;
 using Api.Jobs;
+using Api.Orchestration;
 using Api.Persistence;
 using Api.Security;
 using Domain.Search;
 using Domain.Search.Planning;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Api.Searches;
 
@@ -24,7 +27,8 @@ internal static class SearchEndpoints
     /// the search itself takes as long as the worker's pace allows.
     /// </summary>
     private static async Task<Results<Accepted<SearchStartedDto>, ProblemHttpResult>> StartAsync(
-        SearchCriteriaDto criteria, InterlineaDbContext db, TimeProvider clock, CancellationToken cancellation)
+        SearchCriteriaDto criteria, InterlineaDbContext db, TimeProvider clock, ExchangeRatesSource rates,
+        IOptions<SearchRulesOptions> rules, CancellationToken cancellation)
     {
         DateTimeOffset now = clock.GetUtcNow();
         SearchRequest request;
@@ -36,6 +40,14 @@ internal static class SearchEndpoints
         {
             return TypedResults.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest, title: "Search refused");
         }
+
+        // Refused now rather than once every page is read: the ranking needs a rate to this currency.
+        if (rates.FetchedAt is null)
+            await rates.RefreshIfStaleAsync(cancellation);
+        if (!rules.Value.CanPriceIn(request.Currency, rates.Current))
+            return TypedResults.Problem(
+                $"No exchange rate from {rules.Value.Currency} to {request.Currency} today: a search in it cannot be ranked.",
+                statusCode: StatusCodes.Status400BadRequest, title: "Search refused");
 
         var search = new SearchEntity
         {
@@ -70,10 +82,13 @@ internal static class SearchEndpoints
         int planned = await db.Jobs.CountAsync(job => job.SearchId == id, cancellation);
         int done = await db.Jobs.CountAsync(
             job => job.SearchId == id && (job.Status == JobStatus.Done || job.Status == JobStatus.Abandoned), cancellation);
+        List<string> offers = await db.Offers.Where(offer => offer.SearchId == id).OrderBy(offer => offer.Rank)
+            .Select(offer => offer.Body).ToListAsync(cancellation);
 
         return TypedResults.Ok(new SearchStatusDto(
             search.Id, search.Status, search.Phase, new ProgressDto(done, planned),
-            EstimatedCompletionAt: null, ResumesAt: null, search.PauseReason));
+            EstimatedCompletionAt: null, ResumesAt: null, search.PauseReason,
+            [.. offers.Select(ContractJson.Deserialize<OfferDto>)]));
     }
 }
 

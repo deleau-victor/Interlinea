@@ -1,5 +1,6 @@
 using Api.Contracts;
 using Api.Persistence;
+using Api.Searches;
 using Domain.Fares;
 using Domain.Search.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +26,8 @@ internal enum LeaseOutcome
     Refused,
 }
 
-internal readonly record struct ResultOutcome(LeaseOutcome Outcome, string? Problem = null);
+/// <param name="SearchId">The search of the job, when the result is now part of it: applied, or applied before.</param>
+internal readonly record struct ResultOutcome(LeaseOutcome Outcome, string? Problem = null, Guid? SearchId = null);
 
 /// <summary>
 /// The single queue the worker serves, first queued first served, kept in the base: a job is
@@ -78,6 +80,9 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         job.LeaseId = Guid.NewGuid();
         job.ClaimedUntil = now + Options.LeaseDuration;
         await db.SaveChangesAsync(cancellation);
+        // The first job of a search taken: the search is under way.
+        await db.Searches.Where(search => search.Id == job.SearchId && search.Status == SearchStatus.Queued)
+            .ExecuteUpdateAsync(set => set.SetProperty(search => search.Status, SearchStatus.Running), cancellation);
         await transaction.CommitAsync(cancellation);
         return job;
     }
@@ -115,7 +120,7 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         if (job.LeaseId != result.LeaseId)
             return new(LeaseOutcome.Stale);
         if (job.Status != JobStatus.Claimed)
-            return new(LeaseOutcome.AlreadyApplied);
+            return new(LeaseOutcome.AlreadyApplied, SearchId: job.SearchId);
 
         string? problem = result.Status switch
         {
@@ -129,7 +134,7 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
 
         await db.SaveChangesAsync(cancellation);
         await transaction.CommitAsync(cancellation);
-        return new(LeaseOutcome.Applied);
+        return new(LeaseOutcome.Applied, SearchId: job.SearchId);
     }
 
     private string? CountFailure(JobEntity job, string? reason)

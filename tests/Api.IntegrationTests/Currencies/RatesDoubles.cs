@@ -34,15 +34,23 @@ internal sealed class RatesServer : HttpMessageHandler
     public static string Rates(string date, decimal usd) =>
         $$"""{ "date": "{{date}}", "eur": { "usd": {{usd.ToString(System.Globalization.CultureInfo.InvariantCulture)}}, "gbp": 0.83 } }""";
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>How long each answer takes to come back.</summary>
+    public TimeSpan Delay { get; init; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        HttpResponseMessage answer;
         lock (Asked)
         {
             Asked.Add(request.RequestUri!);
             if (_answers.Count == 0 && _always is not null)
                 Answers(_always);
-            return Task.FromResult(_answers.Count > 0 ? _answers.Dequeue()() : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            answer = _answers.Count > 0 ? _answers.Dequeue()() : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         }
+
+        if (Delay > TimeSpan.Zero)
+            await Task.Delay(Delay, cancellationToken);
+        return answer;
     }
 }
 

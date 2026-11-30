@@ -25,6 +25,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
 
     private readonly Func<string> _connectionString;
     private readonly IReadOnlyDictionary<string, string> _settings;
+    private readonly TimeSpan _ratesDelay;
 
     public ApiFactory()
     {
@@ -33,10 +34,11 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
         _settings = new Dictionary<string, string>();
     }
 
-    private ApiFactory(string connectionString, IReadOnlyDictionary<string, string> settings)
+    private ApiFactory(string connectionString, IReadOnlyDictionary<string, string> settings, TimeSpan ratesDelay)
     {
         _connectionString = () => connectionString;
         _settings = settings;
+        _ratesDelay = ratesDelay;
     }
 
     /// <summary>The factory of the current test run.</summary>
@@ -49,10 +51,11 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     /// test that claims "the oldest job" must not see the jobs other tests queue in parallel.
     /// The Api creates the database when it migrates.
     /// </summary>
-    public ApiFactory WithOwnDatabase(IReadOnlyDictionary<string, string> settings)
+    /// <param name="ratesDelay">How long the rates server takes to answer, so that a test can act before it does.</param>
+    public ApiFactory WithOwnDatabase(IReadOnlyDictionary<string, string> settings, TimeSpan ratesDelay = default)
     {
         var connection = new NpgsqlConnectionStringBuilder(_connectionString()) { Database = $"test_{Guid.NewGuid():N}" };
-        return new ApiFactory(connection.ConnectionString, settings);
+        return new ApiFactory(connection.ConnectionString, settings, ratesDelay);
     }
 
     /// <remarks>
@@ -83,7 +86,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
 
         // The rates come from the sample: no test reaches the network.
         builder.ConfigureTestServices(services => services.AddHttpClient(ExchangeRatesSource.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new RatesServer().AnswersAlways(RatesServer.Sample())));
+            .ConfigurePrimaryHttpMessageHandler(() => new RatesServer { Delay = _ratesDelay }.AnswersAlways(RatesServer.Sample())));
     }
 
     /// <summary>A client presenting <paramref name="token"/>, or none.</summary>
