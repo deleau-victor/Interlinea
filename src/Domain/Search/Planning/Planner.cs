@@ -291,25 +291,37 @@ public sealed class Planner
                 if (candidates.Any(t => OutwardOk(t) && ReturnOk(t)))
                     continue;
 
-                (bool outwardOk, bool returnOk) = (candidates.Any(OutwardOk), candidates.Any(ReturnOk));
-                if (outwardOk && returnOk)
-                    continue;
+                // No single round trip connects both ways, and the composer needs one. Each way a
+                // fetched round trip does connect is kept on the anchor's day, bounded, and the
+                // other way shifted: one query per such way. Two round trips connecting one way
+                // each therefore ask for both shifts, never for none. When no way connects, both
+                // are shifted, unbounded.
+                var shifts = new List<(bool KeepOutward, bool KeepReturn)>();
+                if (candidates.Any(OutwardOk))
+                    shifts.Add((true, false));
+                if (candidates.Any(ReturnOk))
+                    shifts.Add((false, true));
+                if (shifts.Count == 0)
+                    shifts.Add((false, false));
 
-                DateOnly outDate = outwardOk ? outBound.Date : outBound.AdjacentDate;
-                DateOnly backDate = returnOk ? backBound.Date : backBound.AdjacentDate;
-                if (!legs.Window(other, TravelDirection.Outward).Contains(outDate)
-                    || !legs.Window(other, TravelDirection.Return).Contains(backDate))
-                    continue;
-
-                queries.AddRange(legs.Routes(other, TravelDirection.Outward, outBound.HubAirport).Select(route =>
+                foreach ((bool keepOutward, bool keepReturn) in shifts)
                 {
-                    PriceQuery query = RoundTrip(route, outDate, backDate, request.Baggage);
-                    if (outwardOk)
-                        query = WithOutwardBound(query, outBound);
-                    if (returnOk)
-                        query = WithReturnBound(query, backBound);
-                    return query;
-                }));
+                    DateOnly outDate = keepOutward ? outBound.Date : outBound.AdjacentDate;
+                    DateOnly backDate = keepReturn ? backBound.Date : backBound.AdjacentDate;
+                    if (!legs.Window(other, TravelDirection.Outward).Contains(outDate)
+                        || !legs.Window(other, TravelDirection.Return).Contains(backDate))
+                        continue;
+
+                    queries.AddRange(legs.Routes(other, TravelDirection.Outward, outBound.HubAirport).Select(route =>
+                    {
+                        PriceQuery query = RoundTrip(route, outDate, backDate, request.Baggage);
+                        if (keepOutward)
+                            query = WithOutwardBound(query, outBound);
+                        if (keepReturn)
+                            query = WithReturnBound(query, backBound);
+                        return query;
+                    }));
+                }
             }
         }
 

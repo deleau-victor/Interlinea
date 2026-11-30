@@ -612,9 +612,9 @@ public sealed class PlannerTests
     // connects, possibly through a night in Madrid.
 
     private static IReadOnlyList<PriceQuery> Overnight(
-        Ticket[] fetched, BaggageOption baggage = BaggageOption.CabinOnly) =>
+        Ticket[] fetched, BaggageOption baggage = BaggageOption.CabinOnly, LegPricing parisSide = LegPricing.OneWays) =>
         NewPlanner().OvernightQueries(
-            Search(December(1, 3), [19], baggage: baggage), ViaMadridAnchoredOnLima(LegPricing.OneWays), fetched, bestKnownPrice: null);
+            Search(December(1, 3), [19], baggage: baggage), ViaMadridAnchoredOnLima(parisSide), fetched, bestKnownPrice: null);
 
     /// <summary>Paris→Madrid on the 2nd, landing two hours after <paramref name="leavesParis"/>.</summary>
     private static Ticket ToMadridOnTheSecond(int leavesParis) =>
@@ -687,5 +687,102 @@ public sealed class PlannerTests
             OneWayQuery("CDG", "MAD", 1, BaggageOption.CheckedBaggages),
             OneWayQuery("MAD", "CDG", 21, BaggageOption.CheckedBaggages),
         });
+    }
+
+    // —————————————————————— OVERNIGHT FALLBACK WITH A ROUND-TRIP PARIS SIDE ——————————————————————
+    // The Paris⇄Madrid side is one round trip, which must connect to the anchor both ways: in
+    // Madrid before 10:00 on the 2nd, out of Madrid after 16:00 on the 20th.
+
+    private static IReadOnlyList<PriceQuery> OvernightWithARoundTripParisSide(params Ticket[] fetched) =>
+        Overnight(fetched, parisSide: LegPricing.RoundTrip);
+
+    /// <summary>Paris⇄Madrid, leaving Paris on <paramref name="outDay"/> and Madrid on the 20th.</summary>
+    private static Ticket ParisRoundTrip(int outDay, int leavesParis, int leavesMadrid) =>
+        Flights.Ticket(150m, Pivot,
+            Flights.Journey("CDG", "MAD", Day(outDay, leavesParis), duration: 2),
+            Flights.Journey("MAD", "CDG", Day(20, leavesMadrid), duration: 2));
+
+    /// <summary>Lands in Madrid at 09:00, leaves at 18:00: connects both ways.</summary>
+    private static Ticket ConnectingBothWays => ParisRoundTrip(2, leavesParis: 7, leavesMadrid: 18);
+
+    /// <summary>Lands at 09:00, but leaves Madrid at 10:00, before the anchor is back.</summary>
+    private static Ticket ConnectingOnTheWayOutOnly => ParisRoundTrip(2, leavesParis: 7, leavesMadrid: 10);
+
+    /// <summary>Leaves Madrid at 18:00, but lands at 13:00, after the anchor has left.</summary>
+    private static Ticket ConnectingOnTheWayBackOnly => ParisRoundTrip(2, leavesParis: 11, leavesMadrid: 18);
+
+    private static PriceQuery RoundTripQuery(int outDay, int backDay) =>
+        new(new Route("CDG", "MAD"), TripType.RoundTrip,
+            DateRange.Unique(new DateOnly(2026, 12, outDay)), DateRange.Unique(new DateOnly(2026, 12, backDay)),
+            BaggageOption.CabinOnly);
+
+    /// <summary>The way out kept on the anchor's day and bounded, the way back the day after.</summary>
+    private static PriceQuery KeepingTheWayOut => RoundTripQuery(2, 21) with { ArriveBefore = new TimeOnly(10, 0) };
+
+    /// <summary>The way out the day before, the way back kept on the anchor's day and bounded.</summary>
+    private static PriceQuery KeepingTheWayBack => RoundTripQuery(1, 20) with { ReturnDepartAfter = new TimeOnly(16, 0) };
+
+    [Fact]
+    public void OvernightQueries_WithNoParisRoundTrip_ShiftsBothWaysUnbounded()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = OvernightWithARoundTripParisSide(AnchorOnTheSecond());
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { RoundTripQuery(1, 21) });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithAParisRoundTripConnectingBothWays_QueriesNothing()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = OvernightWithARoundTripParisSide(AnchorOnTheSecond(), ConnectingBothWays);
+
+        // Assert
+        queries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void OvernightQueries_WithAParisRoundTripConnectingTheWayOutOnly_KeepsTheWayOutAndShiftsTheWayBack()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = OvernightWithARoundTripParisSide(AnchorOnTheSecond(), ConnectingOnTheWayOutOnly);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { KeepingTheWayOut });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithAParisRoundTripConnectingTheWayBackOnly_ShiftsTheWayOutAndKeepsTheWayBack()
+    {
+        // Arrange & Act
+        IReadOnlyList<PriceQuery> queries = OvernightWithARoundTripParisSide(AnchorOnTheSecond(), ConnectingOnTheWayBackOnly);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { KeepingTheWayBack });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithTwoParisRoundTripsEachConnectingOneWay_QueriesBothShifts()
+    {
+        // Arrange — no single round trip connects both ways, so no offer can be composed from
+        // them: finding the second one must not stop the search the first one started.
+        Ticket[] fetched = [AnchorOnTheSecond(), ConnectingOnTheWayOutOnly, ConnectingOnTheWayBackOnly];
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = OvernightWithARoundTripParisSide(fetched);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { KeepingTheWayOut, KeepingTheWayBack });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithARoundTripParisSideAndTheDayBeforeOutsideTheWindow_QueriesNothing()
+    {
+        // Arrange & Act — leaving Madrid on the 1st at 01:00, the day before is in November.
+        IReadOnlyList<PriceQuery> queries = OvernightWithARoundTripParisSide(Anchor(Day(1, 1), Day(20, 2)));
+
+        // Assert
+        queries.Should().BeEmpty();
     }
 }
