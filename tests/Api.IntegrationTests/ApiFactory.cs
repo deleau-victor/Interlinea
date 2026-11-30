@@ -1,5 +1,9 @@
+using Api.Currencies;
+using Api.IntegrationTests.Currencies;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -76,6 +80,10 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
             .UseSetting("ReferenceData:Airports", Path.Combine(AppContext.BaseDirectory, "ReferenceData", "optd_sample.csv"));
         foreach ((string key, string value) in _settings)
             builder.UseSetting(key, value);
+
+        // The rates come from the sample: no test reaches the network.
+        builder.ConfigureTestServices(services => services.AddHttpClient(ExchangeRatesSource.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new RatesServer().AnswersAlways(RatesServer.Sample())));
     }
 
     /// <summary>A client presenting <paramref name="token"/>, or none.</summary>

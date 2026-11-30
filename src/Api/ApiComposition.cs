@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Api.Contracts;
+using Api.Currencies;
 using Api.Jobs;
 using Api.Persistence;
 using Api.ReferenceData;
@@ -25,6 +26,7 @@ internal static class ApiComposition
             .ValidateOnStart();
         builder.Services.AddScoped<JobQueue>();
         builder.Services.AddReferenceData(builder.Configuration);
+        builder.Services.AddExchangeRates();
         builder.Services.AddDbContext<InterlineaDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("interlinea")));
         builder.Services.ConfigureHttpJsonOptions(options =>
