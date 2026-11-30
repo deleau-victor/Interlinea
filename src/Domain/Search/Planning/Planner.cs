@@ -41,8 +41,19 @@ public sealed class Planner
     public static IReadOnlyList<TripSide> Sides { get; } =
         Array.AsReadOnly([TripSide.Origin, TripSide.Destination]);
 
-    public static IReadOnlyList<PriceQuery> DirectQueries(SearchRequest r) => r.Origins
-        .Select(o => new PriceQuery(new Route(o, r.Destination), TripType.RoundTrip, r.OutboundDates, r.ReturnDates, r.Baggage))
+    /// <summary>
+    /// One round trip per trip the request asks for, on its exact dates: a single ticket from an
+    /// accepted origin to the destination and back.
+    /// </summary>
+    /// <remarks>
+    /// Never the two date envelopes: leaving between the 1st and the 3rd for 19 nights is three
+    /// trips, but the ranges 1st-3rd and 20th-22nd would ask Google for all nine pairs, six of
+    /// them never wanted. Each query costs page loads, so the worker gets exactly what to read.
+    /// </remarks>
+    public static IReadOnlyList<PriceQuery> DirectQueries(SearchRequest r) => r.Candidates
+        .Select(trip => new PriceQuery(
+            new Route(trip.Origin, r.Destination), TripType.RoundTrip,
+            DateRange.Unique(trip.Departure), DateRange.Unique(trip.Return!.Value), r.Baggage))
         .ToList();
 
     #region  ——————————— Hub Discovery ———————————

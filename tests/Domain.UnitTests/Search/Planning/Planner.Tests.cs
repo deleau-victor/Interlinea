@@ -836,4 +836,59 @@ public sealed class PlannerTests
         // Assert
         selection.Retained.Should().ContainSingle().Which.Floor.Should().Be(new Money(400m, Pivot));
     }
+
+    // —————————————————————— DIRECT QUERIES TESTS ——————————————————————
+
+    private static PriceQuery DirectTrip(string origin, int leavesOn, int comesBackOn) =>
+        new(new Route(origin, "LIM"), TripType.RoundTrip,
+            DateRange.Unique(new DateOnly(2026, 12, leavesOn)), DateRange.Unique(new DateOnly(2026, 12, comesBackOn)),
+            BaggageOption.CabinOnly);
+
+    [Fact]
+    public void DirectQueries_AsksForEachRequestedTripOnly()
+    {
+        // Arrange — leaving between the 1st and the 3rd for 19 nights: three trips. The two date
+        // envelopes, 1st-3rd and 20th-22nd, would ask Google for all nine pairs.
+        SearchRequest request = Search(December(1, 3), [19]);
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Planner.DirectQueries(request);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            DirectTrip("CDG", 1, 20),
+            DirectTrip("CDG", 2, 21),
+            DirectTrip("CDG", 3, 22),
+        });
+    }
+
+    [Fact]
+    public void DirectQueries_SkipsTheTripsTheRequestRefuses()
+    {
+        // Arrange — from Roissy or Orly, never leaving on a Tuesday: the 1st is one, so only the
+        // 2nd and the 3rd remain, from each airport.
+        var request = new SearchRequest(
+            [new AirportCode("CDG"), new AirportCode("ORY")],
+            new AirportCode("LIM"),
+            December(1, 3),
+            [19],
+            AllDays.Where(day => day != DayOfWeek.Tuesday),
+            AllDays,
+            BaggageOption.CabinOnly,
+            Pivot,
+            Now);
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Planner.DirectQueries(request);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            DirectTrip("CDG", 2, 21),
+            DirectTrip("CDG", 3, 22),
+            DirectTrip("ORY", 2, 21),
+            DirectTrip("ORY", 3, 22),
+        });
+    }
 }
