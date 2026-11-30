@@ -102,4 +102,41 @@ public sealed class HubProfileTests
         profile.Should()
                .ThrowExactly<ArgumentException>();
     }
+
+    // —————————————————————— FRESHNESS TESTS ——————————————————————
+
+    private static readonly TimeSpan ThirtyDays = TimeSpan.FromDays(30);
+
+    private static HubProfile Profile => ProfileOf(Side(200m, 1.0), Side(300m, 4.0));
+
+    [Fact]
+    public void IsFresh_ProbedExactlyTheTimeToLiveAgo_IsTrue()
+    {
+        // Arrange & Act
+        bool fresh = Profile.IsFresh(ProbedAt + ThirtyDays, ThirtyDays);
+
+        // Assert
+        fresh.Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsFresh_ProbedOneTickLongerAgo_IsFalse()
+    {
+        // Arrange & Act
+        bool fresh = Profile.IsFresh(ProbedAt + ThirtyDays + TimeSpan.FromTicks(1), ThirtyDays);
+
+        // Assert
+        fresh.Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsFresh_ProbedAfterNow_IsTrue()
+    {
+        // Arrange & Act — a search started at 10:00 reading a profile another search probed at
+        // 10:02: discarding it would probe the hub again for nothing.
+        bool fresh = Profile.IsFresh(ProbedAt - TimeSpan.FromMinutes(2), ThirtyDays);
+
+        // Assert
+        fresh.Should().BeTrue();
+    }
 }

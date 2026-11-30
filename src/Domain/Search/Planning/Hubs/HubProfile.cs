@@ -27,6 +27,14 @@ public sealed record HubProfile
     public AirportCode Destination { get; }
     public DateTimeOffset ProbedAt { get; }
 
+    /// <summary>Whether the profile is still recent enough to plan with at <paramref name="now"/>.</summary>
+    /// <remarks>
+    /// The same rule as <see cref="Fares.Ticket.IsFresh"/>: fresh up to <paramref name="ttl"/>
+    /// included. A profile probed after <paramref name="now"/> is fresh too: another search
+    /// measured it after this one started, the most recent measure there is.
+    /// </remarks>
+    public bool IsFresh(DateTimeOffset now, TimeSpan ttl) => now - ProbedAt <= ttl;
+
     /// <summary>
     /// The distinct city codes of the requested origins, sorted ordinally and comma-separated.
     /// Used to make a cache key.

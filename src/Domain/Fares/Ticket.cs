@@ -68,12 +68,13 @@ public sealed record Ticket(
     /// </summary>
     public string Key => string.Join(" | ", Journeys.Select(j => j.Key));
 
-    /// <summary>
-    /// Indicate wether this ticket is fresh, and valuable
-    /// </summary>
-    /// <param name="now"></param>
-    /// <param name="ttl"></param>
-    /// <returns></returns>
+    /// <summary>Whether the price of this ticket is still recent enough to offer at <paramref name="now"/>.</summary>
+    /// <remarks>
+    /// Fresh up to <paramref name="ttl"/> included. A price observed after <paramref name="now"/>
+    /// is fresh too: another search saw it after this one started, the most recent price there is.
+    /// </remarks>
+    /// <param name="now">The instant the price would be used at, usually when the search was made.</param>
+    /// <param name="ttl">How long a price stays usable after it was observed.</param>
     public bool IsFresh(DateTimeOffset now, TimeSpan ttl) => now - ObservedAt <= ttl;
 
     /// <summary>Whether the fare already pays for the <paramref name="baggage"/> the traveller wants.</summary>

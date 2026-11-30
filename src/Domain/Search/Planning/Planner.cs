@@ -70,7 +70,7 @@ public sealed class Planner
             .Where(p =>
                 p.Destination == request.Destination
                 && p.OriginCities == originCities
-                && request.RequestedAt - p.ProbedAt <= _hubProfileTtl
+                && p.IsFresh(request.RequestedAt, _hubProfileTtl)
                 && p.OutboundWindow.Covers(request.OutboundDates)
                 && p.ReturnWindow.Covers(request.ReturnDates))
             .GroupBy(p => p.Hub)

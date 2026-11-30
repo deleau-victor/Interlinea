@@ -785,4 +785,55 @@ public sealed class PlannerTests
         // Assert
         queries.Should().BeEmpty();
     }
+
+    // —————————————————————— PROFILE FRESHNESS TESTS ——————————————————————
+    // The planner keeps hub profiles for thirty days (see NewPlanner).
+
+    /// <summary>Madrid probed at <paramref name="probedAt"/>, with the floors given, on the dates of <see cref="Request"/>.</summary>
+    private static HubProfile MadridProbedAt(DateTimeOffset probedAt, decimal oneWays = 210m, decimal roundTrip = 620m) => new(
+        new AirportCode("MAD"), new HashSet<CityCode> { new("PAR") }, new AirportCode("LIM"),
+        ProbedOutbound, ProbedReturn,
+        new LegProfile(new Money(oneWays, Pivot), null, FlightsPerDay: 4.0),
+        new LegProfile(null, new Money(roundTrip, Pivot), FlightsPerDay: 1.0),
+        probedAt);
+
+    private static PartitionSelection SelectFrom(params HubProfile[] profiles) =>
+        NewPlanner().SelectPartitions(Request(Pivot, "CDG"), [new AirportCode("MAD")], profiles, new Money(1100m, Pivot));
+
+    [Fact]
+    public void SelectPartitions_WithAProfileProbedExactlyThirtyDaysAgo_ReusesIt()
+    {
+        // Arrange & Act
+        PartitionSelection selection = SelectFrom(MadridProbedAt(Now - TimeSpan.FromDays(30)));
+
+        // Assert
+        selection.Retained.Should().ContainSingle().Which.Floor.Should().Be(new Money(830m, Pivot));
+        selection.ToProbe.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SelectPartitions_WithAProfileProbedLongerAgo_AsksToProbeTheHubAgain()
+    {
+        // Arrange & Act — one tick past the thirty days.
+        PartitionSelection selection = SelectFrom(MadridProbedAt(Now - TimeSpan.FromDays(30) - TimeSpan.FromTicks(1)));
+
+        // Assert
+        selection.Retained.Should().BeEmpty();
+        selection.ToProbe.Should().Equal([new AirportCode("MAD")]);
+    }
+
+    [Fact]
+    public void SelectPartitions_WithTwoFreshProfilesOfTheSameHub_UsesTheNewest()
+    {
+        // Arrange — yesterday's at 210 + 620, an hour ago's at 100 + 300: the newest measure wins,
+        // whichever is cheaper. Given the newest last, so that keeping the first one fails too.
+        HubProfile yesterday = MadridProbedAt(Yesterday);
+        HubProfile anHourAgo = MadridProbedAt(Now.AddHours(-1), oneWays: 100m, roundTrip: 300m);
+
+        // Act
+        PartitionSelection selection = SelectFrom(yesterday, anHourAgo);
+
+        // Assert
+        selection.Retained.Should().ContainSingle().Which.Floor.Should().Be(new Money(400m, Pivot));
+    }
 }

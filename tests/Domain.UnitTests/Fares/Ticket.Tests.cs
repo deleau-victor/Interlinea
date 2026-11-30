@@ -74,4 +74,42 @@ public sealed class TicketTests
         // Assert
         includes.Should().Be(expected);
     }
+
+    // —————————————————————— FRESHNESS TESTS ——————————————————————
+
+    private static readonly TimeSpan OneDay = TimeSpan.FromDays(1);
+
+    private static Ticket ObservedAt(DateTimeOffset observedAt) =>
+        Flights.Ticket(110m, "EUR", Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2)) with { ObservedAt = observedAt };
+
+    [Fact]
+    public void IsFresh_ObservedExactlyTheTimeToLiveAgo_IsTrue()
+    {
+        // Arrange & Act
+        bool fresh = ObservedAt(Flights.ObservedAt).IsFresh(Flights.ObservedAt + OneDay, OneDay);
+
+        // Assert
+        fresh.Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsFresh_ObservedOneTickLongerAgo_IsFalse()
+    {
+        // Arrange & Act
+        bool fresh = ObservedAt(Flights.ObservedAt).IsFresh(Flights.ObservedAt + OneDay + TimeSpan.FromTicks(1), OneDay);
+
+        // Assert
+        fresh.Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsFresh_ObservedAfterNow_IsTrue()
+    {
+        // Arrange & Act — observed by another search after this one started: the most recent
+        // price there is, not a suspect one.
+        bool fresh = ObservedAt(Flights.ObservedAt + TimeSpan.FromMinutes(2)).IsFresh(Flights.ObservedAt, OneDay);
+
+        // Assert
+        fresh.Should().BeTrue();
+    }
 }
