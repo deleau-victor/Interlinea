@@ -45,6 +45,25 @@ public static class Flights
     public static Journey Journey(string from, string to, DateTimeOffset departureAt, double duration = 12) =>
         new(Flight(from, to, departureAt, duration));
 
+    /// <summary>
+    /// A day of December 2026 at the local time of <paramref name="airport"/>, carrying its real
+    /// offset: Paris and Madrid +01:00, Lima −05:00.
+    /// </summary>
+    public static DateTimeOffset At(string airport, int day, int hour, int minute = 0) =>
+        Airports.Get(new AirportCode(airport)).At(new DateOnly(2026, 12, day), new TimeOnly(hour, minute));
+
+    /// <summary>
+    /// A flight whose departure and arrival each carry the offset of their own airport, as a
+    /// timetable shows them: see <see cref="At"/>.
+    /// </summary>
+    public static Segment Flight(string from, string to, DateTimeOffset departureAt, DateTimeOffset arrivalAt) =>
+        new(FlightDesignator.Parse("AF123"), new CarrierCode("AF"), [],
+            new AirportCode(from), new AirportCode(to), departureAt, arrivalAt, Cabin.Economy);
+
+    /// <inheritdoc cref="Flight(string, string, DateTimeOffset, DateTimeOffset)"/>
+    public static Journey Journey(string from, string to, DateTimeOffset departureAt, DateTimeOffset arrivalAt) =>
+        new(Flight(from, to, departureAt, arrivalAt));
+
     public static Ticket Ticket(decimal price, string currency, params Journey[] journeys) =>
         new(Guid.NewGuid(), journeys, new Money(price, currency),
             new Seller("Air France", SellerKind.Carrier), CheckedBagIncluded: false, ObservedAt);

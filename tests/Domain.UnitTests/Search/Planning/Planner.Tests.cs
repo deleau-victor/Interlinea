@@ -585,6 +585,27 @@ public sealed class PlannerTests
         });
     }
 
+    [Fact]
+    public void PositioningQueries_BoundTheParisLegsInTheLocalTimeOfMadrid()
+    {
+        // Arrange — the anchor leaves Madrid on the 2nd at 00:30 and lands back in Madrid on the
+        // 20th at 22:30, Madrid time. Read in UTC the bounds would be 21:30 on the 1st, and
+        // 23:30 on the 20th instead of 00:30 on the 21st: the wrong time, then the wrong day.
+        Ticket anchor = Flights.Ticket(500m, Pivot,
+            Flights.Journey("MAD", "LIM", Flights.At("MAD", 2, 0, 30), Flights.At("LIM", 2, 7, 30)),
+            Flights.Journey("LIM", "MAD", Flights.At("LIM", 20, 4, 30), Flights.At("MAD", 20, 22, 30)));
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Positioning([anchor]);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 1) with { ArriveBefore = new TimeOnly(22, 30) },
+            OneWayQuery("MAD", "CDG", 21) with { DepartAfter = new TimeOnly(0, 30) },
+        });
+    }
+
     // —————————————————————— OVERNIGHT FALLBACK TESTS ——————————————————————
     // When no fetched ticket connects to the anchor, the Paris leg is sought the day before on
     // the way out and the day after on the way back, with no time bound: any flight that day

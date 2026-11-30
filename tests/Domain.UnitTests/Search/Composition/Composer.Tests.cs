@@ -95,6 +95,23 @@ public sealed class ComposerTests
         offers.Should().BeEmpty();
     }
 
+    [Fact]
+    public void SingleTicket_DatedByLocalTimes_IsOffered()
+    {
+        // Arrange — Paris on the 1st at 10:00, back from Lima on the 20th at 23:30 Lima time:
+        // nineteen nights, as asked. In UTC the return leaves on the 21st, twenty nights.
+        Ticket ticket = Flights.Ticket(700m, "EUR",
+            Flights.Journey("CDG", "LIM", Flights.At("CDG", 1, 10), Flights.At("LIM", 1, 16)),
+            Flights.Journey("LIM", "CDG", Flights.At("LIM", 20, 23, 30), Flights.At("CDG", 21, 17, 30)));
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(Request(), ticket);
+
+        // Assert
+        offers.Should().ContainSingle().Which.Tickets.Should().ContainSingle()
+            .Which.Selected.Should().BeSameAs(ticket);
+    }
+
     // —————————————————————— RETURN CITY TESTS ——————————————————————
 
     /// <summary>
