@@ -24,8 +24,22 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
 
     public async ValueTask InitializeAsync() => await _database.StartAsync();
 
+    public const string UserToken = "user-token-for-tests";
+    public const string WorkerToken = "worker-token-for-tests";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:interlinea", _database.GetConnectionString());
+        builder.UseSetting("ConnectionStrings:interlinea", _database.GetConnectionString())
+            .UseSetting("Tokens:User", UserToken)
+            .UseSetting("Tokens:Worker", WorkerToken);
+
+    /// <summary>A client presenting <paramref name="token"/>, or none.</summary>
+    public HttpClient CreateClient(string? token)
+    {
+        HttpClient client = CreateClient();
+        if (token is not null)
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
 
     public override async ValueTask DisposeAsync()
     {
