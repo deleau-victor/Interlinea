@@ -584,4 +584,87 @@ public sealed class PlannerTests
             },
         });
     }
+
+    // —————————————————————— OVERNIGHT FALLBACK TESTS ——————————————————————
+    // When no fetched ticket connects to the anchor, the Paris leg is sought the day before on
+    // the way out and the day after on the way back, with no time bound: any flight that day
+    // connects, possibly through a night in Madrid.
+
+    private static IReadOnlyList<PriceQuery> Overnight(
+        Ticket[] fetched, BaggageOption baggage = BaggageOption.CabinOnly) =>
+        NewPlanner().OvernightQueries(
+            Search(December(1, 3), [19], baggage: baggage), ViaMadridAnchoredOnLima(LegPricing.OneWays), fetched, bestKnownPrice: null);
+
+    /// <summary>Paris→Madrid on the 2nd, landing two hours after <paramref name="leavesParis"/>.</summary>
+    private static Ticket ToMadridOnTheSecond(int leavesParis) =>
+        Flights.Ticket(100m, Pivot, Flights.Journey("CDG", "MAD", Day(2, leavesParis), duration: 2));
+
+    [Fact]
+    public void OvernightQueries_WithNothingConnectingTheAnchor_QueriesTheDayBeforeAndTheDayAfter()
+    {
+        // Arrange & Act — the anchor leaves Madrid on the 2nd and lands back on the 20th.
+        IReadOnlyList<PriceQuery> queries = Overnight([AnchorOnTheSecond()]);
+
+        // Assert — the 1st, not the 3rd; the 21st, not the 19th; and no time bound.
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 1),
+            OneWayQuery("MAD", "CDG", 21),
+        });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithAFetchedTicketConnectingTheAnchor_SkipsThatDirection()
+    {
+        // Arrange — Paris→Madrid lands at 09:00, three hours before the 12:00 departure.
+        Ticket[] fetched = [AnchorOnTheSecond(), ToMadridOnTheSecond(leavesParis: 7)];
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Overnight(fetched);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { OneWayQuery("MAD", "CDG", 21) });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithTheDayBeforeOutsideTheDepartureWindow_SkipsTheWayOut()
+    {
+        // Arrange & Act — leaving Madrid on the 1st at 01:00, the day before is in November.
+        IReadOnlyList<PriceQuery> queries = Overnight([Anchor(Day(1, 1), Day(20, 2))]);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { OneWayQuery("MAD", "CDG", 21) });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithACheckedBag_CountsABaglessTicketAsConnecting()
+    {
+        // Arrange — a fare without a bag is still bookable, the bag bought on top: landing at
+        // 07:00, five hours before the anchor, it connects even with four hours to recheck.
+        // Ignoring bagless fares would query the 1st.
+        Ticket[] fetched = [AnchorOnTheSecond(), ToMadridOnTheSecond(leavesParis: 5)];
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Overnight(fetched, BaggageOption.CheckedBaggages);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[] { OneWayQuery("MAD", "CDG", 21, BaggageOption.CheckedBaggages) });
+    }
+
+    [Fact]
+    public void OvernightQueries_WithACheckedBag_DoesNotCountAConnectionTooShortToRecheckIt()
+    {
+        // Arrange — landing at 09:00: three hours, enough in cabin only, not with a bag.
+        Ticket[] fetched = [AnchorOnTheSecond(), ToMadridOnTheSecond(leavesParis: 7)];
+
+        // Act
+        IReadOnlyList<PriceQuery> queries = Overnight(fetched, BaggageOption.CheckedBaggages);
+
+        // Assert
+        queries.Should().BeEquivalentTo(new[]
+        {
+            OneWayQuery("CDG", "MAD", 1, BaggageOption.CheckedBaggages),
+            OneWayQuery("MAD", "CDG", 21, BaggageOption.CheckedBaggages),
+        });
+    }
 }
