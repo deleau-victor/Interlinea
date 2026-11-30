@@ -5,7 +5,7 @@ namespace Domain.Common.Currencies;
 /// </summary>
 /// <param name="Amount">The monetary amount, which must be non-negative.</param>
 /// <param name="Currency">The ISO 4217 currency code.</param>
-public readonly record struct Money(decimal Amount, string Currency) : IComparable<Money>
+public readonly record struct Money(decimal Amount, CurrencyCode Currency) : IComparable<Money>
 {
     #region  ——————————— Properties ———————————
     /// <summary>
@@ -15,12 +15,6 @@ public readonly record struct Money(decimal Amount, string Currency) : IComparab
         ? Amount
         : throw new ArgumentOutOfRangeException(nameof(Amount), Amount, "Amount must be non-negative.");
 
-    /// <summary>
-    /// The ISO 4217 currency code.
-    /// </summary>
-    public string Currency { get; } = Currency is { Length: 3 } && Currency.All(char.IsAsciiLetterUpper)
-        ? Currency
-        : throw new ArgumentException($"Invalid ISO 4217 currency code: '{Currency}'.", nameof(Currency));
     #endregion
 
     #region ——————————— Methods ———————————
@@ -49,7 +43,7 @@ public readonly record struct Money(decimal Amount, string Currency) : IComparab
     /// <param name="currency">The ISO 4217 currency the total is expressed in.</param>
     /// <returns>The total, zero in <paramref name="currency"/> when there is nothing to sum.</returns>
     /// <exception cref="InvalidOperationException">An item is not in <paramref name="currency"/>.</exception>
-    public static Money Sum(IEnumerable<Money> items, string currency)
+    public static Money Sum(IEnumerable<Money> items, CurrencyCode currency)
     {
         Money total = new(0m, currency);
         foreach (Money item in items)

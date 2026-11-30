@@ -6,11 +6,11 @@ namespace Domain.Common.Currencies;
 /// </summary>
 public sealed class ExchangeRates
 {
-    private readonly Dictionary<(string From, string To), decimal> _rates = [];
+    private readonly Dictionary<(CurrencyCode From, CurrencyCode To), decimal> _rates = [];
 
-    public ExchangeRates(IEnumerable<(string From, string To, decimal Rate)> rates)
+    public ExchangeRates(IEnumerable<(CurrencyCode From, CurrencyCode To, decimal Rate)> rates)
     {
-        foreach ((string? from, string? to, decimal rate) in rates)
+        foreach ((CurrencyCode from, CurrencyCode to, decimal rate) in rates)
         {
             if (rate <= 0)
                 throw new ArgumentOutOfRangeException(nameof(rates), "Th exchange rate need to be positive.");
@@ -25,7 +25,7 @@ public sealed class ExchangeRates
     /// <param name="currency">The target currency code.</param>
     /// <returns>The converted money in the target currency.</returns>
     /// <exception cref="InvalidOperationException">Thrown if there is no exchange rate available for the given currency pair.</exception>
-    public Money Convert(Money money, string currency)
+    public Money Convert(Money money, CurrencyCode currency)
     {
         if (money.Currency == currency)
             return money;

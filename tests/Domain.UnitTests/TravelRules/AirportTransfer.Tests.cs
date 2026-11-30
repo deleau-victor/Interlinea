@@ -5,7 +5,7 @@ namespace Domain.UnitTests.TravelRules;
 public sealed class AirportTransferTests
 {
     private static AirportTransfer Transfer(string from, string to, TimeSpan duration) =>
-        new(new AirportCode(from), new AirportCode(to), duration, new Money(25m, "EUR"));
+        new(new AirportCode(from), new AirportCode(to), duration, new Money(25m, EUR));
 
     [Fact]
     public void Constructor_ToTheAirportItLeavesFrom_ThrowsArgumentException()

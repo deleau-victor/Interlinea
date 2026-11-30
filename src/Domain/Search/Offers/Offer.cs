@@ -92,7 +92,7 @@ public sealed record Offer
     /// <summary>
     /// The currency of the offer
     /// </summary>
-    public string Currency => Tickets[0].Selected.Price.Currency;
+    public CurrencyCode Currency => Tickets[0].Selected.Price.Currency;
 
     /// <summary>
     /// The total prices of the tickets

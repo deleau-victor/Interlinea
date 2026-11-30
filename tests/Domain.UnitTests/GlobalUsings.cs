@@ -6,3 +6,4 @@ global using Domain.Fares;
 global using Domain.UnitTests.Attributes;
 global using Tests.Common.Builders;
 global using System.Globalization;
+global using static Tests.Common.Builders.CurrencyCodes;

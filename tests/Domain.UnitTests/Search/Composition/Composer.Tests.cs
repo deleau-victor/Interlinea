@@ -35,13 +35,13 @@ public sealed class ComposerTests
         Enum.GetValues<DayOfWeek>(),
         returnDays ?? Enum.GetValues<DayOfWeek>(),
         baggage,
-        "EUR",
+        EUR,
         Flights.ObservedAt,
         returnAirport);
 
     /// <summary>A round trip to Lima bought as one ticket.</summary>
     private static Ticket RoundTrip(int departureDay, int returnDay, string backTo = "CDG") => Flights.Ticket(
-        700m, "EUR",
+        700m, EUR,
         Flights.Journey("CDG", "LIM", At(departureDay, 10)),
         Flights.Journey("LIM", backTo, At(returnDay, 10)));
 
@@ -100,7 +100,7 @@ public sealed class ComposerTests
     {
         // Arrange — Paris on the 1st at 10:00, back from Lima on the 20th at 23:30 Lima time:
         // nineteen nights, as asked. In UTC the return leaves on the 21st, twenty nights.
-        Ticket ticket = Flights.Ticket(700m, "EUR",
+        Ticket ticket = Flights.Ticket(700m, EUR,
             Flights.Journey("CDG", "LIM", Flights.At("CDG", 1, 10), Flights.At("LIM", 1, 16)),
             Flights.Journey("LIM", "CDG", Flights.At("LIM", 20, 23, 30), Flights.At("CDG", 21, 17, 30)));
 
@@ -196,7 +196,7 @@ public sealed class ComposerTests
         // Arrange — Brussels is not in the catalog, but there and back from Brussels needs no
         // catalog to be a trip home.
         SearchRequest request = Request(origins: [new AirportCode("BRU")]);
-        Ticket ticket = Flights.Ticket(700m, "EUR",
+        Ticket ticket = Flights.Ticket(700m, EUR,
             Flights.Journey("BRU", "LIM", At(1, 10)),
             Flights.Journey("LIM", "BRU", At(20, 10)));
 
@@ -221,11 +221,11 @@ public sealed class ComposerTests
     private static (IReadOnlyList<Offer> Offers, Ticket[] Tickets) ViaMadrid(
         DateTimeOffset toMadridAt, DateTimeOffset toLimaAt, DateTimeOffset fromMadridAt)
     {
-        Ticket toMadrid = Flights.Ticket(80m, "EUR", Flights.Journey("CDG", "MAD", toMadridAt, duration: 2));
-        Ticket longHaul = Flights.Ticket(500m, "EUR",
+        Ticket toMadrid = Flights.Ticket(80m, EUR, Flights.Journey("CDG", "MAD", toMadridAt, duration: 2));
+        Ticket longHaul = Flights.Ticket(500m, EUR,
             Flights.Journey("MAD", "LIM", toLimaAt),
             Flights.Journey("LIM", "MAD", At(20, 2)));
-        Ticket fromMadrid = Flights.Ticket(90m, "EUR", Flights.Journey("MAD", "CDG", fromMadridAt, duration: 2));
+        Ticket fromMadrid = Flights.Ticket(90m, EUR, Flights.Journey("MAD", "CDG", fromMadridAt, duration: 2));
 
         var plan = new PartitionPlan(
             new Partition(new AirportCode("MAD"), LegPricing.OneWays, LegPricing.RoundTrip),
@@ -330,7 +330,7 @@ public sealed class ComposerTests
         Flights.Airports,
         Flights.Policy with
         {
-            Transfers = [new AirportTransfer(new AirportCode("CDG"), new AirportCode("ORY"), TimeSpan.FromMinutes(75), new Money(25m, "EUR"))],
+            Transfers = [new AirportTransfer(new AirportCode("CDG"), new AirportCode("ORY"), TimeSpan.FromMinutes(75), new Money(25m, EUR))],
         },
         new ExchangeRates([]));
 
@@ -341,11 +341,11 @@ public sealed class ComposerTests
     /// </summary>
     private static IReadOnlyList<Offer> ViaParis(Composer composer, DateTimeOffset toLimaAt)
     {
-        Ticket toParis = Flights.Ticket(80m, "EUR", Flights.Journey("MAD", "CDG", At(1, 8), duration: 2));
-        Ticket longHaul = Flights.Ticket(500m, "EUR",
+        Ticket toParis = Flights.Ticket(80m, EUR, Flights.Journey("MAD", "CDG", At(1, 8), duration: 2));
+        Ticket longHaul = Flights.Ticket(500m, EUR,
             Flights.Journey("ORY", "LIM", toLimaAt),
             Flights.Journey("LIM", "ORY", At(20, 2)));
-        Ticket fromParis = Flights.Ticket(90m, "EUR", Flights.Journey("ORY", "MAD", At(20, 18), duration: 2));
+        Ticket fromParis = Flights.Ticket(90m, EUR, Flights.Journey("ORY", "MAD", At(20, 18), duration: 2));
 
         var plan = new PartitionPlan(
             new Partition(new AirportCode("CDG"), LegPricing.OneWays, LegPricing.RoundTrip),
@@ -362,7 +362,7 @@ public sealed class ComposerTests
 
         // Assert — from Roissy to Orly, not the other way round.
         Offer offer = offers.Should().ContainSingle().Subject;
-        Costs(offer).Should().Equal((AncillaryKind.GroundTransfer, new Money(25m, "EUR")));
+        Costs(offer).Should().Equal((AncillaryKind.GroundTransfer, new Money(25m, EUR)));
         offer.Warnings.Should().Equal(
             new SelfTransferWarning(2),
             new AirportChangeWarning(new AirportCode("CDG"), new AirportCode("ORY")));
@@ -398,7 +398,7 @@ public sealed class ComposerTests
         Ticket dearer = RoundTrip(1, 20);
         Ticket cheaper = RoundTrip(1, 20) with
         {
-            Price = new Money(650m, "EUR"),
+            Price = new Money(650m, EUR),
             Seller = new Seller("Opodo", SellerKind.Ota),
         };
 
@@ -419,10 +419,10 @@ public sealed class ComposerTests
         // Arrange — two round trips, Paris⇄Madrid and Madrid⇄Lima, the way to Lima stopping
         // in Montreal on the same ticket. Two self-transfers in Madrid; "tickets minus one"
         // gives 1, "every connection" gives 3.
-        Ticket paris = Flights.Ticket(150m, "EUR",
+        Ticket paris = Flights.Ticket(150m, EUR,
             Flights.Journey("CDG", "MAD", At(1, 8), duration: 2),
             Flights.Journey("MAD", "CDG", At(20, 18), duration: 2));
-        Ticket longHaul = Flights.Ticket(500m, "EUR",
+        Ticket longHaul = Flights.Ticket(500m, EUR,
             new Journey(Flights.Flight("MAD", "YUL", At(1, 12), duration: 8), Flights.Flight("YUL", "LIM", At(1, 22), duration: 8)),
             Flights.Journey("LIM", "MAD", At(20, 2)));
         var plan = new PartitionPlan(
@@ -440,7 +440,7 @@ public sealed class ComposerTests
     public void Compose_WithATicketInAnotherCurrency_Throws()
     {
         // Arrange — prices are normalized to the search currency on ingestion.
-        Ticket inDollars = RoundTrip(1, 20) with { Price = new Money(700m, "USD") };
+        Ticket inDollars = RoundTrip(1, 20) with { Price = new Money(700m, USD) };
 
         // Act
         Func<IReadOnlyList<Offer>> compose = () => SingleTickets(Request(), inDollars);
@@ -485,17 +485,17 @@ public sealed class ComposerTests
 
         // Assert
         Offer offer = offers.Should().ContainSingle().Subject;
-        Costs(offer).Should().Equal((AncillaryKind.HotelNight, new Money(80m, "EUR")));
+        Costs(offer).Should().Equal((AncillaryKind.HotelNight, new Money(80m, EUR)));
         offer.Warnings.Should().Equal(
             new SelfTransferWarning(2),
             new OvernightLayoverWarning(new AirportCode("MAD"), TimeSpan.FromHours(12)));
-        offer.TotalCost.Should().Be(new Money(750m, "EUR"));
+        offer.TotalCost.Should().Be(new Money(750m, EUR));
     }
 
     // —————————————————————— CHECKED BAG TESTS ——————————————————————
 
     /// <summary>The estimated checked bag of <see cref="Flights.Policy"/>.</summary>
-    private static readonly Money Bag = new(45m, "EUR");
+    private static readonly Money Bag = new(45m, EUR);
 
     private static SearchRequest WithABag() => Request(baggage: BaggageOption.CheckedBaggages);
 
@@ -514,15 +514,15 @@ public sealed class ComposerTests
     /// with a checked bag, five hours to recheck it on each side of a Paris flight landing at
     /// 07:00 or leaving at 19:00.
     /// </summary>
-    private static Ticket LongHaul(decimal price = 500m) => Flights.Ticket(price, "EUR",
+    private static Ticket LongHaul(decimal price = 500m) => Flights.Ticket(price, EUR,
         Flights.Journey("MAD", "LIM", At(1, 12)),
         Flights.Journey("LIM", "MAD", At(20, 2)));
 
     private static Ticket ToMadrid(decimal price, int hour) =>
-        Flights.Ticket(price, "EUR", Flights.Journey("CDG", "MAD", At(1, hour), duration: 2));
+        Flights.Ticket(price, EUR, Flights.Journey("CDG", "MAD", At(1, hour), duration: 2));
 
     private static Ticket FromMadrid(decimal price, int hour) =>
-        Flights.Ticket(price, "EUR", Flights.Journey("MAD", "CDG", At(20, hour), duration: 2));
+        Flights.Ticket(price, EUR, Flights.Journey("MAD", "CDG", At(20, hour), duration: 2));
 
     [Fact]
     public void SingleTicket_WithoutABagOnACheckedBagSearch_IsOfferedWithOneEstimatedBag()
@@ -536,7 +536,7 @@ public sealed class ComposerTests
         // Assert
         Offer offer = offers.Should().ContainSingle().Subject;
         Costs(offer).Should().Equal((AncillaryKind.CheckedBag, Bag));
-        offer.TotalCost.Should().Be(new Money(745m, "EUR"));
+        offer.TotalCost.Should().Be(new Money(745m, EUR));
     }
 
     [Fact]
@@ -551,7 +551,7 @@ public sealed class ComposerTests
         // Assert
         Offer offer = offers.Should().ContainSingle().Subject;
         offer.AncillaryCosts.Should().BeEmpty();
-        offer.TotalCost.Should().Be(new Money(700m, "EUR"));
+        offer.TotalCost.Should().Be(new Money(700m, EUR));
     }
 
     [Fact]
@@ -591,7 +591,7 @@ public sealed class ComposerTests
         // 700 fare that includes one. Comparing the fares alone would select the 680.
         Ticket withoutABag = RoundTrip(1, 20) with
         {
-            Price = new Money(680m, "EUR"),
+            Price = new Money(680m, EUR),
             Seller = new Seller("Opodo", SellerKind.Ota),
         };
         Ticket withABag = Bagged(RoundTrip(1, 20));
@@ -626,10 +626,10 @@ public sealed class ComposerTests
     public void ViaPartition_KeepingOneRoundTripPerAnchor_KeepsTheCheaperOnceTheBagIsBought()
     {
         // Arrange — two Paris⇄Madrid round trips: 150 without a bag (195 with it), 180 with one.
-        Ticket withoutABag = Flights.Ticket(150m, "EUR",
+        Ticket withoutABag = Flights.Ticket(150m, EUR,
             Flights.Journey("CDG", "MAD", At(1, 5), duration: 2),
             Flights.Journey("MAD", "CDG", At(20, 19), duration: 2));
-        Ticket withABag = Bagged(Flights.Ticket(180m, "EUR",
+        Ticket withABag = Bagged(Flights.Ticket(180m, EUR,
             Flights.Journey("CDG", "MAD", At(1, 4), duration: 2),
             Flights.Journey("MAD", "CDG", At(20, 20), duration: 2)));
         Ticket longHaul = Bagged(LongHaul());

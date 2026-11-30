@@ -15,8 +15,8 @@ public sealed class HubProfileTests
         new DateRange(new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 22)),
         origin, destination, ProbedAt);
 
-    private static LegProfile Side(decimal oneWaysFloor, double flightsPerDay, string currency = "EUR") =>
-        new(new Money(oneWaysFloor, currency), null, flightsPerDay);
+    private static LegProfile Side(decimal oneWaysFloor, double flightsPerDay, CurrencyCode? currency = null) =>
+        new(new Money(oneWaysFloor, currency ?? EUR), null, flightsPerDay);
 
     // —————————————————————— ANCHOR SIDE TESTS ——————————————————————
 
@@ -29,7 +29,7 @@ public sealed class HubProfileTests
         HubProfile profile = ProfileOf(Side(200m, flightsPerDay: 1.0), Side(300m, flightsPerDay: 4.0));
 
         // Act
-        IReadOnlyList<PartitionEstimate> candidates = profile.Candidates(NoConversion, "EUR");
+        IReadOnlyList<PartitionEstimate> candidates = profile.Candidates(NoConversion, EUR);
 
         // Assert
         candidates.Should().ContainSingle()
@@ -45,7 +45,7 @@ public sealed class HubProfileTests
         HubProfile profile = ProfileOf(Side(200m, flightsPerDay: 4.0), Side(300m, flightsPerDay: 1.0));
 
         // Act
-        IReadOnlyList<PartitionEstimate> candidates = profile.Candidates(NoConversion, "EUR");
+        IReadOnlyList<PartitionEstimate> candidates = profile.Candidates(NoConversion, EUR);
 
         // Assert
         candidates.Should().ContainSingle()
@@ -61,7 +61,7 @@ public sealed class HubProfileTests
         HubProfile profile = ProfileOf(Side(300m, flightsPerDay: 2.0 / 6.0), Side(200m, flightsPerDay: 1.0 / 3.0));
 
         // Act
-        IReadOnlyList<PartitionEstimate> candidates = profile.Candidates(NoConversion, "EUR");
+        IReadOnlyList<PartitionEstimate> candidates = profile.Candidates(NoConversion, EUR);
 
         // Assert
         candidates.Should().ContainSingle()
@@ -79,24 +79,24 @@ public sealed class HubProfileTests
             new LegProfile(null, null, FlightsPerDay: 0.0));
 
         // Act & Assert
-        profile.Candidates(NoConversion, "EUR").Should().BeEmpty();
+        profile.Candidates(NoConversion, EUR).Should().BeEmpty();
     }
 
     [Fact]
     public void Currency_WithFloorsMeasuredInAnotherCurrency_IsThatCurrency()
     {
         // Arrange
-        HubProfile profile = ProfileOf(Side(200m, 1.0, "USD"), Side(300m, 4.0, "USD"));
+        HubProfile profile = ProfileOf(Side(200m, 1.0, USD), Side(300m, 4.0, USD));
 
         // Act & Assert
-        profile.Currency.Should().Be("USD");
+        profile.Currency.Should().Be(USD);
     }
 
     [Fact]
     public void Constructor_WithFloorsInTwoDifferentCurrencies_ThrowsArgumentException()
     {
         // Arrange & Act
-        Func<HubProfile> profile = () => ProfileOf(Side(200m, 1.0, "EUR"), Side(300m, 4.0, "USD"));
+        Func<HubProfile> profile = () => ProfileOf(Side(200m, 1.0, EUR), Side(300m, 4.0, USD));
 
         // Assert
         profile.Should()

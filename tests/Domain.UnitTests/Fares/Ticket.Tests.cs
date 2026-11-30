@@ -8,7 +8,7 @@ public sealed class TicketTests
     public void Constructor_WithoutAnyJourney_ThrowsArgumentException()
     {
         // Arrange & Act
-        Func<Ticket> ticket = () => Flights.Ticket(110m, "EUR");
+        Func<Ticket> ticket = () => Flights.Ticket(110m, EUR);
 
         // Assert
         ticket.Should()
@@ -23,7 +23,7 @@ public sealed class TicketTests
         // Arrange & Act
         Func<Ticket> ticket = () => Flights.Ticket(
             110m,
-            "EUR",
+            EUR,
             Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2),
             Flights.Journey("MAD", "CDG", Flights.Inbound, duration: 2),
             Flights.Journey("CDG", "MAD", Flights.Inbound.AddDays(1), duration: 2));
@@ -43,7 +43,7 @@ public sealed class TicketTests
         Journey tooEarly = Flights.Journey("LIM", "CDG", Flights.Outbound.AddHours(5));
 
         // Act
-        Func<Ticket> ticket = () => Flights.Ticket(110m, "EUR", outbound, tooEarly);
+        Func<Ticket> ticket = () => Flights.Ticket(110m, EUR, outbound, tooEarly);
 
         // Assert
         ticket.Should()
@@ -64,7 +64,7 @@ public sealed class TicketTests
     {
         // Arrange — the first row refutes "the fare includes a bag", the third "always true",
         // the fourth "the traveller travels light": only the disjunction gives this table.
-        Ticket ticket = Flights.Ticket(110m, "EUR", Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2))
+        Ticket ticket = Flights.Ticket(110m, EUR, Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2))
             with
         { CheckedBagIncluded = checkedBagIncluded };
 
@@ -80,7 +80,7 @@ public sealed class TicketTests
     private static readonly TimeSpan OneDay = TimeSpan.FromDays(1);
 
     private static Ticket ObservedAt(DateTimeOffset observedAt) =>
-        Flights.Ticket(110m, "EUR", Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2)) with { ObservedAt = observedAt };
+        Flights.Ticket(110m, EUR, Flights.Journey("CDG", "MAD", Flights.Outbound, duration: 2)) with { ObservedAt = observedAt };
 
     [Fact]
     public void IsFresh_ObservedExactlyTheTimeToLiveAgo_IsTrue()

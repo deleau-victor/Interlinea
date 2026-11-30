@@ -28,7 +28,7 @@ public sealed class SearchRequestTests
         departureDays ?? AllDays,
         returnDays ?? AllDays,
         BaggageOption.CabinOnly,
-        "EUR",
+        EUR,
         Now);
 
     /// <summary>The candidates as (origin, departure day, return day), to read expectations at a glance.</summary>

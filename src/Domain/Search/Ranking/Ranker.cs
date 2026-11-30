@@ -25,8 +25,13 @@ public sealed class Ranker(RankingWeights weights)
     /// </summary>
     /// <param name="offer">The offer</param>
     /// <returns>The score of the offer</returns>
-    public decimal Score(Offer offer) =>
-        offer.TotalCost.Amount
+    /// <exception cref="InvalidOperationException">
+    /// The offer is not in the currency of the weights: a configuration error, not a ranking outcome.
+    /// </exception>
+    public decimal Score(Offer offer) => offer.Currency != weights.Currency
+        ? throw new InvalidOperationException(
+            $"An offer in {offer.Currency} cannot be scored with weights in {weights.Currency}.")
+        : offer.TotalCost.Amount
         + (weights.PerHour * (decimal)(offer.OutboundDuration + offer.InboundDuration).TotalHours)
         + (weights.PerStop * offer.Stops)
         + (weights.PerSelfTransfer * offer.SelfTransfers);

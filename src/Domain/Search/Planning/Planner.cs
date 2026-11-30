@@ -13,7 +13,7 @@ public sealed class Planner
     private readonly ProbePolicy _probes;
     private readonly TimeSpan _hubProfileTtl;
     private readonly ExchangeRates _rates;
-    private readonly string _pivotCurrency;
+    private readonly CurrencyCode _pivotCurrency;
 
     /// <param name="airports">The airport catalog.</param>
     /// <param name="connections">The self-transfer rules.</param>
@@ -28,14 +28,14 @@ public sealed class Planner
         ProbePolicy probes,
         TimeSpan hubProfileTtl,
         ExchangeRates rates,
-        string pivotCurrency)
+        CurrencyCode pivotCurrency)
     {
         _airports = airports;
         _connections = connections;
         _probes = probes;
         _hubProfileTtl = hubProfileTtl;
         _rates = rates;
-        _pivotCurrency = new Money(0m, pivotCurrency).Currency;
+        _pivotCurrency = pivotCurrency;
     }
 
     public static IReadOnlyList<TripSide> Sides { get; } =

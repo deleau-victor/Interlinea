@@ -30,8 +30,8 @@ public static class Flights
         overnightThreshold: TimeSpan.FromHours(10),
         nightStart: new TimeOnly(0, 0),
         nightEnd: new TimeOnly(5, 0),
-        estimatedHotelNight: new Money(80m, "EUR"),
-        estimatedCheckedBag: new Money(45m, "EUR"));
+        estimatedHotelNight: new Money(80m, EUR),
+        estimatedCheckedBag: new Money(45m, EUR));
 
     private static Airport Airport(string airportCode, string cityCode, string countryCode, string timezone, double lat, double lon) =>
         new(new AirportCode(airportCode), airportCode, new CityCode(cityCode), new CountryCode(countryCode), timezone, new GeoPoint(lat, lon));
@@ -62,7 +62,7 @@ public static class Flights
     public static Journey Journey(string from, string to, DateTimeOffset departureAt, DateTimeOffset arrivalAt) =>
         new(Flight(from, to, departureAt, arrivalAt));
 
-    public static Ticket Ticket(decimal price, string currency, params Journey[] journeys) =>
+    public static Ticket Ticket(decimal price, CurrencyCode currency, params Journey[] journeys) =>
         new(Guid.NewGuid(), journeys, new Money(price, currency),
             new Seller("Air France", SellerKind.Carrier), CheckedBagIncluded: false, ObservedAt);
 }

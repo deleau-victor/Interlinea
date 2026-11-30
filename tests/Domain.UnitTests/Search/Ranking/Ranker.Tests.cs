@@ -14,7 +14,7 @@ namespace Domain.UnitTests.Search.Ranking;
 /// </remarks>
 public sealed class RankerTests
 {
-    private static readonly Ranker Ranker = new(new RankingWeights(PerHour: 10m, PerStop: 30m, PerSelfTransfer: 70m));
+    private static readonly Ranker Ranker = new(new RankingWeights(PerHour: 10m, PerStop: 30m, PerSelfTransfer: 70m, EUR));
 
     private static readonly DateTimeOffset Out = Flights.Outbound;
     private static readonly DateTimeOffset Back = Flights.Inbound;
@@ -32,8 +32,8 @@ public sealed class RankerTests
         Journey toMadrid = Flights.Journey("CDG", "MAD", Out, duration: 2);
         Journey toLima = Flights.Journey("MAD", "LIM", Out.AddHours(5), duration: 11);
         Journey home = HomeThroughMadrid();
-        Ticket feeder = Flights.Ticket(120m, "EUR", toMadrid);
-        Ticket longHaul = Flights.Ticket(longHaulPrice, "EUR", toLima, home);
+        Ticket feeder = Flights.Ticket(120m, EUR, toMadrid);
+        Ticket longHaul = Flights.Ticket(longHaulPrice, EUR, toLima, home);
 
         var offer = new Offer(
             [new OfferedTicket(feeder, []), new OfferedTicket(longHaul, [])],
@@ -45,7 +45,7 @@ public sealed class RankerTests
             ? offer
             : offer with
             {
-                AncillaryCosts = [new AncillaryCost(AncillaryKind.HotelNight, "Night at MAD", new Money(ancillary, "EUR"), new Money(ancillary, "EUR"))],
+                AncillaryCosts = [new AncillaryCost(AncillaryKind.HotelNight, "Night at MAD", new Money(ancillary, EUR), new Money(ancillary, EUR))],
             };
     }
 
@@ -54,7 +54,7 @@ public sealed class RankerTests
     {
         Journey toLima = new(Flights.Flight("CDG", "MAD", Out, duration: 2), Flights.Flight("MAD", "LIM", Out.AddHours(5), duration: 11));
         Journey home = HomeThroughMadrid();
-        Ticket ticket = Flights.Ticket(price, "EUR", toLima, home);
+        Ticket ticket = Flights.Ticket(price, EUR, toLima, home);
 
         return new Offer([new OfferedTicket(ticket, [])], [toLima], [home], via: null);
     }
@@ -66,7 +66,7 @@ public sealed class RankerTests
         Offer offer = WithOneSelfTransfer(longHaulPrice: 300m, ancillary: 80m);
         offer.Stops.Should().Be(2);
         offer.SelfTransfers.Should().Be(1);
-        offer.TotalCost.Should().Be(new Money(500m, "EUR"));
+        offer.TotalCost.Should().Be(new Money(500m, EUR));
 
         // Act
         decimal score = Ranker.Score(offer);
@@ -105,5 +105,20 @@ public sealed class RankerTests
 
         // Assert
         ranked.Select(r => r.Offer).Should().Equal(cheaper, dearer);
+    }
+
+    [Fact]
+    public void Score_WithWeightsInAnotherCurrency_ThrowsInvalidOperationException()
+    {
+        // Arrange — dollars of inconvenience added to a price in euros would rank nonsense; a
+        // ranker set up in one currency and fed offers in another is a configuration error.
+        var inDollars = new Ranker(new RankingWeights(PerHour: 10m, PerStop: 30m, PerSelfTransfer: 70m, USD));
+        Offer inEuros = WithOneSelfTransfer(longHaulPrice: 300m);
+
+        // Act
+        Func<decimal> score = () => inDollars.Score(inEuros);
+
+        // Assert
+        score.Should().ThrowExactly<InvalidOperationException>();
     }
 }

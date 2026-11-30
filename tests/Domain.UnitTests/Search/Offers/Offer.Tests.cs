@@ -21,8 +21,8 @@ public sealed class OfferTests
         Journey fromLima = Flights.Journey("LIM", "MAD", Flights.Inbound);
         Journey fromMadrid = Flights.Journey("MAD", "CDG", Flights.Inbound.AddHours(22), duration: 2);
 
-        Ticket feeder = Flights.Ticket(600m, "EUR", toMadrid, fromMadrid);
-        Ticket longHaul = Flights.Ticket(300m, "EUR", toLima, fromLima);
+        Ticket feeder = Flights.Ticket(600m, EUR, toMadrid, fromMadrid);
+        Ticket longHaul = Flights.Ticket(300m, EUR, toLima, fromLima);
 
         return ([new OfferedTicket(feeder, []), new OfferedTicket(longHaul, [])], [toMadrid, toLima], [fromLima, fromMadrid]);
     }
@@ -33,8 +33,8 @@ public sealed class OfferTests
         return new Offer(tickets, outbound, inbound, Madrid);
     }
 
-    private static AncillaryCost Ancillary(AncillaryKind kind, string label, decimal amount, string currency = "EUR") =>
-        new(kind, label, new Money(amount, currency), new Money(amount, currency));
+    private static AncillaryCost Ancillary(AncillaryKind kind, string label, decimal amount, CurrencyCode? currency = null) =>
+        new(kind, label, new Money(amount, currency ?? EUR), new Money(amount, currency ?? EUR));
 
     // —————————————————————— COMPUTED PROPERTIES TESTS ——————————————————————
 
@@ -46,9 +46,9 @@ public sealed class OfferTests
 
         // Assert
         offer.AncillaryCosts.Should().BeEmpty();
-        offer.AncillaryTotal.Should().Be(new Money(0m, "EUR"));
-        offer.TicketsPrice.Should().Be(new Money(900m, "EUR"));
-        offer.TotalCost.Should().Be(new Money(900m, "EUR"));
+        offer.AncillaryTotal.Should().Be(new Money(0m, EUR));
+        offer.TicketsPrice.Should().Be(new Money(900m, EUR));
+        offer.TotalCost.Should().Be(new Money(900m, EUR));
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public sealed class OfferTests
         };
 
         // Act & Assert
-        offer.AncillaryTotal.Should().Be(new Money(105m, "EUR"));
-        offer.TotalCost.Should().Be(new Money(1005m, "EUR"));
+        offer.AncillaryTotal.Should().Be(new Money(105m, EUR));
+        offer.TotalCost.Should().Be(new Money(1005m, EUR));
     }
 
     // —————————————————————— ANCILLARY COSTS AND WARNINGS TESTS ——————————————————————
@@ -77,7 +77,7 @@ public sealed class OfferTests
         // Arrange & Act — refused when set, not when the total is first read.
         Func<Offer> offer = () => ViaMadrid() with
         {
-            AncillaryCosts = [Ancillary(AncillaryKind.HotelNight, "Night at MAD", 80m, "USD")],
+            AncillaryCosts = [Ancillary(AncillaryKind.HotelNight, "Night at MAD", 80m, USD)],
         };
 
         // Assert
@@ -95,7 +95,7 @@ public sealed class OfferTests
         costs.Add(Ancillary(AncillaryKind.GroundTransfer, "CDG to ORY", 25m));
 
         // Assert
-        offer.AncillaryTotal.Should().Be(new Money(80m, "EUR"));
+        offer.AncillaryTotal.Should().Be(new Money(80m, EUR));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class OfferTests
         // Arrange — a direct Paris⇄Lima round trip announced as going through Madrid.
         Journey toLima = Flights.Journey("CDG", "LIM", Flights.Outbound);
         Journey fromLima = Flights.Journey("LIM", "CDG", Flights.Inbound);
-        OfferedTicket direct = new(Flights.Ticket(700m, "EUR", toLima, fromLima), []);
+        OfferedTicket direct = new(Flights.Ticket(700m, EUR, toLima, fromLima), []);
 
         // Act
         Func<Offer> offer = () => new Offer([direct], [toLima], [fromLima], Madrid);

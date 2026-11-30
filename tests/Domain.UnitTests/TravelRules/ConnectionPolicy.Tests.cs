@@ -29,8 +29,8 @@ public sealed class ConnectionPolicyTests
         overnightThreshold ?? Hours(10),
         nightStart ?? new TimeOnly(0, 0),
         nightEnd ?? new TimeOnly(5, 0),
-        new Money(80m, "EUR"),
-        new Money(45m, "EUR"));
+        new Money(80m, EUR),
+        new Money(45m, EUR));
 
     // —————————————————————— SPENDS THE NIGHT TESTS ——————————————————————
 
@@ -232,7 +232,7 @@ public sealed class ConnectionPolicyTests
     private static readonly (AirportCode, BaggageOption) RoissyWithABag = (new AirportCode("CDG"), BaggageOption.CheckedBaggages);
 
     private static AirportTransfer Transfer(string from, string to) =>
-        new(new AirportCode(from), new AirportCode(to), TimeSpan.FromMinutes(75), new Money(25m, "EUR"));
+        new(new AirportCode(from), new AirportCode(to), TimeSpan.FromMinutes(75), new Money(25m, EUR));
 
     [Fact]
     public void AirportOverrides_WithNoMargin_ThrowsArgumentOutOfRangeException()

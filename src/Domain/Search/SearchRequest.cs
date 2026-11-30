@@ -46,7 +46,7 @@ public sealed record SearchRequest
     public BaggageOption Baggage { get; }
 
     /// <summary>The ISO 4217 currency code the prices are wanted in.</summary>
-    public string Currency { get; }
+    public CurrencyCode Currency { get; }
 
     /// <summary>Whether the way back may land at another airport of the city left from.</summary>
     public ReturnAirportOption ReturnAirport { get; }
@@ -99,7 +99,7 @@ public sealed record SearchRequest
         IEnumerable<DayOfWeek> departureDays,
         IEnumerable<DayOfWeek> returnDays,
         BaggageOption baggage,
-        string currency,
+        CurrencyCode currency,
         DateTimeOffset requestedAt,
         ReturnAirportOption returnAirport = ReturnAirportOption.SameCity)
     {

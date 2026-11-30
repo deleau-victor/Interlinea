@@ -7,10 +7,14 @@ namespace Domain.Search.Ranking;
 /// <param name="PerHour">The cost for an hour of trip</param>
 /// <param name="PerStop">The cost of a layover</param>
 /// <param name="PerSelfTransfer">The additional cost of a self-transfer layover</param>
+/// <param name="Currency">
+/// The currency the three costs are in: they are added to the price of an offer, so only to
+/// an offer in this same currency.
+/// </param>
 /// <exception cref="ArgumentOutOfRangeException">
 /// A weight is negative: it would reward the very inconvenience it prices, more stops ranking better.
 /// </exception>
-public sealed record RankingWeights(decimal PerHour, decimal PerStop, decimal PerSelfTransfer)
+public sealed record RankingWeights(decimal PerHour, decimal PerStop, decimal PerSelfTransfer, CurrencyCode Currency)
 {
     /// <summary>The cost for an hour of trip, never negative.</summary>
     public decimal PerHour { get; } = NotNegative(PerHour, nameof(PerHour));

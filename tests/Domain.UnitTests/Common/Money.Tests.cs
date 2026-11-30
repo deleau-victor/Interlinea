@@ -8,7 +8,7 @@ public sealed class MoneyTests
     public void Constructor_WithNegativeAmount_ThrowsArgumentOutOfRangeException()
     {
         // Arrange & Act
-        Func<Money> act = () => new Money(-1m, "EUR");
+        Func<Money> act = () => new Money(-1m, EUR);
 
         // Assert
         act.Should()
@@ -18,29 +18,15 @@ public sealed class MoneyTests
     }
 
     [Theory]
-    [Cases("", " ", "aws", "AAAAAA", "eur", "E1R")]
-    public void Constructor_WithInvalidCurrencyCodes_ThrowsArgumentException(string currency)
-    {
-        // Arrange & Act
-        Func<Money> act = () => new Money(1m, currency);
-
-        // Assert
-        act.Should()
-           .ThrowExactly<ArgumentException>().Which.ParamName
-           .Should()
-           .Be(nameof(Money.Currency));
-    }
-
-    [Theory]
     [Cases(0d, 12.5d)]
     public void Constructor_WithValidValues_ExposesAmountAndCurrency(double amount)
     {
         // Arrange & Act
-        Money money = new((decimal)amount, "EUR");
+        Money money = new((decimal)amount, EUR);
 
         // Assert
         money.Amount.Should().Be((decimal)amount);
-        money.Currency.Should().Be("EUR");
+        money.Currency.Should().Be(EUR);
     }
 
     // —————————————————————— SUM TESTS ——————————————————————
@@ -62,7 +48,7 @@ public sealed class MoneyTests
     public void Sum_SameCurrency_AddsTheAmounts()
     {
         // Arrange & Act
-        var sum = Money.Sum([new Money(80m, "EUR"), new Money(12.50m, "EUR")]);
+        var sum = Money.Sum([new Money(80m, EUR), new Money(12.50m, EUR)]);
 
         // Assert
         sum.Amount.Should().Be(92.5m);
@@ -72,17 +58,17 @@ public sealed class MoneyTests
     public void Sum_WithCurrency_OfEmpty_IsZeroInThatCurrency()
     {
         // Arrange & Act
-        var total = Money.Sum([], "EUR");
+        var total = Money.Sum([], EUR);
 
         // Assert
-        total.Should().Be(new Money(0m, "EUR"));
+        total.Should().Be(new Money(0m, EUR));
     }
 
     [Fact]
     public void Sum_WithCurrency_WithAnotherCurrency_ThrowsInvalidOperationException()
     {
         // Arrange & Act
-        Action sum = () => Money.Sum([new Money(80m, "USD")], "EUR");
+        Action sum = () => Money.Sum([new Money(80m, USD)], EUR);
 
         // Assert
         sum.Should().ThrowExactly<InvalidOperationException>();
@@ -92,10 +78,10 @@ public sealed class MoneyTests
     public void Sum_WithCurrency_AddsTheAmounts()
     {
         // Arrange & Act
-        var total = Money.Sum([new Money(80m, "EUR"), new Money(12.50m, "EUR")], "EUR");
+        var total = Money.Sum([new Money(80m, EUR), new Money(12.50m, EUR)], EUR);
 
         // Assert
-        total.Should().Be(new Money(92.50m, "EUR"));
+        total.Should().Be(new Money(92.50m, EUR));
     }
 
     // —————————————————————— COMPARE TO TESTS ——————————————————————
@@ -104,7 +90,7 @@ public sealed class MoneyTests
     public void CompareTo_WithDifferentCurrencies_ThrowsInvalidOperationException()
     {
         // Arrange & Act
-        Action compareTo = () => new Money(80m, "EUR").CompareTo(new Money(12.50m, "USD"));
+        Action compareTo = () => new Money(80m, EUR).CompareTo(new Money(12.50m, USD));
 
         // Assert
         compareTo.Should().ThrowExactly<InvalidOperationException>();
@@ -120,7 +106,7 @@ public sealed class MoneyTests
         int comparisonResult)
     {
         // Arrange & Act
-        int comparison = new Money(value1, "EUR").CompareTo(new Money(value2, "EUR"));
+        int comparison = new Money(value1, EUR).CompareTo(new Money(value2, EUR));
 
         // Assert
         comparison.Should().Be(comparisonResult);
@@ -132,7 +118,7 @@ public sealed class MoneyTests
     public void Subtract_WithDifferentCurrencies_ThrowsInvalidOperationException()
     {
         // Arrange & Act
-        Func<Money> subtract = () => new Money(10m, "EUR") - new Money(10m, "USD");
+        Func<Money> subtract = () => new Money(10m, EUR) - new Money(10m, USD);
 
         // Assert
         subtract.Should().ThrowExactly<InvalidOperationException>();
@@ -142,7 +128,7 @@ public sealed class MoneyTests
     public void Subtract_WithANegativeResult_ThrowsInvalidOperationException()
     {
         // Arrange & Act
-        Func<Money> subtract = () => new Money(10m, "EUR") - new Money(20m, "EUR");
+        Func<Money> subtract = () => new Money(10m, EUR) - new Money(20m, EUR);
 
         // Assert
         subtract.Should().ThrowExactly<InvalidOperationException>();
@@ -155,8 +141,8 @@ public sealed class MoneyTests
     public void Subtract_WithAPositiveValue_ReturnMoneyWithValidAmount(decimal value1, decimal value2, decimal expectedResult)
     {
         // Arrange
-        Money money1 = new(value1, "EUR");
-        Money money2 = new(value2, "EUR");
+        Money money1 = new(value1, EUR);
+        Money money2 = new(value2, EUR);
 
         // Act
         Money resultMoney = money1 - money2;
@@ -169,7 +155,7 @@ public sealed class MoneyTests
     public void Addition_WithDifferentCurrencies_ThrowsInvalidOperationException()
     {
         // Arrange & Act
-        Func<Money> addition = () => new Money(10m, "EUR") + new Money(10m, "USD");
+        Func<Money> addition = () => new Money(10m, EUR) + new Money(10m, USD);
 
         // Assert
         addition.Should().ThrowExactly<InvalidOperationException>();
@@ -179,8 +165,8 @@ public sealed class MoneyTests
     public void Addition_WithSameCurrency_ReturnMoneyWithValidAmount()
     {
         // Arrange
-        Money money1 = new(10.5m, "EUR");
-        Money money2 = new(20m, "EUR");
+        Money money1 = new(10.5m, EUR);
+        Money money2 = new(20m, EUR);
 
         // Act
         Money moneyResult = money1 + money2;
@@ -193,10 +179,10 @@ public sealed class MoneyTests
     public void Comparators_WithDifferentCurrencies_ThrowsInvalidOperationException()
     {
         // Arrange & Act
-        Func<bool> superior = () => new Money(10m, "EUR") > new Money(20m, "USD");
-        Func<bool> superiorOrEquals = () => new Money(10m, "EUR") >= new Money(20m, "USD");
-        Func<bool> inferior = () => new Money(10m, "EUR") < new Money(20m, "USD");
-        Func<bool> inferiorOrEquals = () => new Money(10m, "EUR") <= new Money(20m, "USD");
+        Func<bool> superior = () => new Money(10m, EUR) > new Money(20m, USD);
+        Func<bool> superiorOrEquals = () => new Money(10m, EUR) >= new Money(20m, USD);
+        Func<bool> inferior = () => new Money(10m, EUR) < new Money(20m, USD);
+        Func<bool> inferiorOrEquals = () => new Money(10m, EUR) <= new Money(20m, USD);
 
         // Assert
         superior.Should().ThrowExactly<InvalidOperationException>();
@@ -213,8 +199,8 @@ public sealed class MoneyTests
     decimal left, decimal right, bool lt, bool le, bool gt, bool ge)
     {
         // Arrange
-        Money a = new(left, "EUR");
-        Money b = new(right, "EUR");
+        Money a = new(left, EUR);
+        Money b = new(right, EUR);
 
         // Act & Assert
         (a < b).Should().Be(lt);
@@ -236,7 +222,7 @@ public sealed class MoneyTests
         try
         {
             // Act
-            string text = new Money(amount, "EUR").ToString();
+            string text = new Money(amount, EUR).ToString();
 
             // Assert
             text.Should().Be(expected);

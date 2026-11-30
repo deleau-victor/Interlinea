@@ -13,7 +13,7 @@ public sealed class RankingWeightsTests
     {
         // Arrange & Act — a negative weight would reward the very inconvenience it prices:
         // more stops, a better rank.
-        Func<RankingWeights> weights = () => new RankingWeights(perHour, perStop, perSelfTransfer);
+        Func<RankingWeights> weights = () => new RankingWeights(perHour, perStop, perSelfTransfer, EUR);
 
         // Assert
         weights.Should().ThrowExactly<ArgumentOutOfRangeException>().Which.ParamName.Should().Be(refused);
@@ -23,7 +23,7 @@ public sealed class RankingWeightsTests
     public void Constructor_WithEveryWeightAtZero_IsAccepted()
     {
         // Arrange & Act — a traveller who only cares about the price.
-        Func<RankingWeights> weights = () => new RankingWeights(0m, 0m, 0m);
+        Func<RankingWeights> weights = () => new RankingWeights(0m, 0m, 0m, EUR);
 
         // Assert
         weights.Should().NotThrow();

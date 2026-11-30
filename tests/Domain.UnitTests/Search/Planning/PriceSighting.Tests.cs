@@ -8,7 +8,7 @@ public sealed class PriceSightingTests
     private static Journey InboundLeg => Flights.Journey("MAD", "CDG", Flights.Inbound, duration: 2);
 
     private static PriceSighting Sighting(params Journey[] journeys) =>
-        new(journeys, new Money(110m, "EUR"));
+        new(journeys, new Money(110m, EUR));
 
     // —————————————————————— SHAPE TESTS ——————————————————————
 

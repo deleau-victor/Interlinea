@@ -56,7 +56,7 @@ public sealed record HubProfile
     /// The pivot currency the measured floors are held in,
     /// or <see langword="null"/> when nothing was measured on either side.
     /// </summary>
-    public string? Currency { get; }
+    public CurrencyCode? Currency { get; }
 
     /// <param name="hub">The observed hub.</param>
     /// <param name="origins">The origin city(ies).</param>
@@ -87,7 +87,7 @@ public sealed record HubProfile
 
         OriginCities = OriginCityKey.Of(origins);
 
-        string[] currencies = [.. Floors(originSide, destinationSide).Select(floor => floor.Currency).Distinct()];
+        CurrencyCode[] currencies = [.. Floors(originSide, destinationSide).Select(floor => floor.Currency).Distinct()];
         Currency = currencies.Length switch
         {
             0 => null,
@@ -112,7 +112,7 @@ public sealed record HubProfile
     /// its floor expressed in <paramref name="currency"/>.
     /// </returns>
     /// <exception cref="InvalidOperationException">No rate converts the pivot currency into <paramref name="currency"/>.</exception>
-    public IReadOnlyList<PartitionEstimate> Candidates(ExchangeRates rates, string currency)
+    public IReadOnlyList<PartitionEstimate> Candidates(ExchangeRates rates, CurrencyCode currency)
     {
         LegPricing[] modes = [LegPricing.OneWays, LegPricing.RoundTrip];
         List<PartitionEstimate> candidates =

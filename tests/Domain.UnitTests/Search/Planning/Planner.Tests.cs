@@ -7,10 +7,10 @@ namespace Domain.UnitTests.Search.Planning;
 
 public sealed class PlannerTests
 {
-    private const string Pivot = "EUR";
+    private static readonly CurrencyCode Pivot = EUR;
     private static readonly DateTimeOffset Now = new(2026, 11, 16, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Yesterday = Now.AddDays(-1);
-    private static ExchangeRates Rates => new([("EUR", "USD", 1.10m)]);
+    private static ExchangeRates Rates => new([(EUR, USD, 1.10m)]);
 
     private static Planner NewPlanner(ProbePolicy? probes = null) => new(
         Flights.Airports, Flights.Policy, probes ?? new ProbePolicy(2000, 4000), TimeSpan.FromDays(30), Rates, Pivot);
@@ -24,7 +24,7 @@ public sealed class PlannerTests
     /// same as the two date ranges this request used to carry, but it now asks for three trips
     /// where the two ranges admitted nine.
     /// </summary>
-    private static SearchRequest Request(string currency, params string[] origins) => new(
+    private static SearchRequest Request(CurrencyCode currency, params string[] origins) => new(
         origins.Select(origin => new AirportCode(origin)),
         new AirportCode("LIM"),
         new DateRange(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 3)),
@@ -61,7 +61,7 @@ public sealed class PlannerTests
     /// What the cheap sweep brings back on both sides of MAD, in the search currency:
     /// two one-ways on the feeder, one round trip on the long haul.
     /// </summary>
-    private static PriceSighting[] MadridProbes(string currency) =>
+    private static PriceSighting[] MadridProbes(CurrencyCode currency) =>
     [
         Sighting(110m, currency, Flights.Journey("CDG", "MAD", Day(1, 8), duration: 2)),
         Sighting(100m, currency, Flights.Journey("MAD", "CDG", Day(20, 18), duration: 2)),
@@ -70,7 +70,7 @@ public sealed class PlannerTests
             Flights.Journey("LIM", "MAD", Day(20, 2))),
     ];
 
-    private static PriceSighting Sighting(decimal price, string currency, params Journey[] journeys) =>
+    private static PriceSighting Sighting(decimal price, CurrencyCode currency, params Journey[] journeys) =>
         new(journeys, new Money(price, currency));
 
     private static DateTimeOffset Day(int day, int hour) =>
@@ -94,11 +94,11 @@ public sealed class PlannerTests
     {
         // Arrange & Act
         PartitionSelection selection = NewPlanner().SelectPartitions(
-            Request("USD", "CDG"), [new AirportCode("MAD")], [MadridProfile()], new Money(1100m, "USD"));
+            Request(USD, "CDG"), [new AirportCode("MAD")], [MadridProfile()], new Money(1100m, USD));
 
         // Assert
         selection.Retained.Should().ContainSingle()
-                 .Which.Floor.Should().Be(new Money(913m, "USD"));
+                 .Which.Floor.Should().Be(new Money(913m, USD));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class PlannerTests
     {
         // Arrange & Act
         PartitionSelection selection = NewPlanner().SelectPartitions(
-            Request("USD", "CDG"), [new AirportCode("MAD")], [MadridProfile()], new Money(900m, "USD"));
+            Request(USD, "CDG"), [new AirportCode("MAD")], [MadridProfile()], new Money(900m, USD));
 
         // Assert
         selection.Retained.Should().BeEmpty();
@@ -118,7 +118,7 @@ public sealed class PlannerTests
     {
         // Arrange & Act
         HubProfile profile = NewPlanner().Profile(
-            Request("USD", "CDG"), new AirportCode("MAD"), MadridProbes("USD"));
+            Request(USD, "CDG"), new AirportCode("MAD"), MadridProbes(USD));
 
         // Assert
         profile.Currency.Should().Be(Pivot);
