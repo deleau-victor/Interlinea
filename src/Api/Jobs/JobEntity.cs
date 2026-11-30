@@ -26,6 +26,12 @@ internal sealed class JobEntity
 
     public DateTimeOffset? ClaimedUntil { get; set; }
 
+    /// <summary>
+    /// The last claim of this job. A result answers one claim: posted twice, or after the job
+    /// was claimed again, it is not applied a second time.
+    /// </summary>
+    public Guid? LeaseId { get; set; }
+
     /// <summary>"Could not measure" results so far; the job is abandoned past the configured limit.</summary>
     public int Attempts { get; set; }
 

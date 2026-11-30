@@ -1,0 +1,22 @@
+{
+  "contract": 1,
+  "jobId": "0f8e6a52-3c1b-4d2e-9a47-6b1f2c3d4e5f",
+  "leaseId": "7c2d9e14-5a6b-4c8d-b1e2-3f4a5b6c7d8e",
+  "kind": "Search",
+  "currency": "EUR",
+  "query": {
+    "from": "CDG",
+    "to": "LIM",
+    "tripType": "RoundTrip",
+    "departureFrom": "2027-12-01",
+    "departureTo": "2027-12-01",
+    "returnFrom": "2027-12-20",
+    "returnTo": "2027-12-20",
+    "baggage": "CabinOnly",
+    "departAfter": null,
+    "arriveBefore": null,
+    "returnDepartAfter": null,
+    "returnArriveBefore": null
+  },
+  "sighting": null
+}

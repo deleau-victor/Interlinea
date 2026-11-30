@@ -1,0 +1,18 @@
+namespace Api.Jobs;
+
+/// <summary>The pace of the queue, from the <c>Jobs</c> section of the configuration.</summary>
+internal sealed class JobOptions
+{
+    public const string Section = "Jobs";
+
+    /// <summary>How long a claim holds its job without news; every progress report renews it.</summary>
+    public TimeSpan LeaseDuration { get; set; }
+
+    /// <summary>How long a claim waits on an empty queue before answering that there is nothing.</summary>
+    public TimeSpan ClaimWait { get; set; }
+
+    /// <summary>"Could not measure" results a job may give before it is abandoned.</summary>
+    public int MaxAttempts { get; set; }
+
+    public bool IsValid => LeaseDuration > TimeSpan.Zero && ClaimWait >= TimeSpan.Zero && MaxAttempts >= 1;
+}

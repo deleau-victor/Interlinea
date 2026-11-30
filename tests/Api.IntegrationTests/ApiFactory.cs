@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace Api.IntegrationTests;
@@ -15,22 +16,66 @@ namespace Api.IntegrationTests;
 /// </remarks>
 internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    /// <summary>Owned by the assembly's factory only; the factories it spawns borrow it.</summary>
+    private readonly PostgreSqlContainer? _container;
+
+    private readonly Func<string> _connectionString;
+    private readonly IReadOnlyDictionary<string, string> _settings;
+
+    public ApiFactory()
+    {
+        _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+        _connectionString = _container.GetConnectionString;
+        _settings = new Dictionary<string, string>();
+    }
+
+    private ApiFactory(string connectionString, IReadOnlyDictionary<string, string> settings)
+    {
+        _connectionString = () => connectionString;
+        _settings = settings;
+    }
 
     /// <summary>The factory of the current test run.</summary>
     public static async ValueTask<ApiFactory> GetAsync() =>
         await TestContext.Current.GetFixture<ApiFactory>()
         ?? throw new InvalidOperationException("ApiFactory is not attached to the test assembly.");
 
-    public async ValueTask InitializeAsync() => await _database.StartAsync();
+    /// <summary>
+    /// Another Api on a database of its own, in the same container. The job queue is global: a
+    /// test that claims "the oldest job" must not see the jobs other tests queue in parallel.
+    /// The Api creates the database when it migrates.
+    /// </summary>
+    public ApiFactory WithOwnDatabase(IReadOnlyDictionary<string, string> settings)
+    {
+        var connection = new NpgsqlConnectionStringBuilder(_connectionString()) { Database = $"test_{Guid.NewGuid():N}" };
+        return new ApiFactory(connection.ConnectionString, settings);
+    }
+
+    /// <remarks>
+    /// The assembly's factory also builds its host here, once, before any test runs. Built on
+    /// first use instead, it is built by every test class that starts in parallel, unlocked:
+    /// two hosts then migrate the same base at once and one of them fails.
+    /// </remarks>
+    public async ValueTask InitializeAsync()
+    {
+        if (_container is null)
+            return;
+
+        await _container.StartAsync();
+        _ = Services;
+    }
 
     public const string UserToken = "user-token-for-tests";
     public const string WorkerToken = "worker-token-for-tests";
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:interlinea", _database.GetConnectionString())
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("ConnectionStrings:interlinea", _connectionString())
             .UseSetting("Tokens:User", UserToken)
             .UseSetting("Tokens:Worker", WorkerToken);
+        foreach ((string key, string value) in _settings)
+            builder.UseSetting(key, value);
+    }
 
     /// <summary>A client presenting <paramref name="token"/>, or none.</summary>
     public HttpClient CreateClient(string? token)
@@ -44,6 +89,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        await _database.DisposeAsync();
+        if (_container is not null)
+            await _container.DisposeAsync();
     }
 }

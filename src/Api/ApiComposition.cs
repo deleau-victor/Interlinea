@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Api.Contracts;
+using Api.Jobs;
 using Api.Persistence;
 using Api.Searches;
 using Api.Security;
@@ -17,6 +18,11 @@ internal static class ApiComposition
         builder.Services.AddOpenApi();
         builder.Services.AddApiTokens();
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddOptions<JobOptions>()
+            .BindConfiguration(JobOptions.Section)
+            .Validate(jobs => jobs.IsValid, "Jobs: LeaseDuration > 0, ClaimWait >= 0 and MaxAttempts >= 1 are required.")
+            .ValidateOnStart();
+        builder.Services.AddScoped<JobQueue>();
         builder.Services.AddDbContext<InterlineaDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("interlinea")));
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -44,6 +50,7 @@ internal static class ApiComposition
         app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Interlinea"));
         app.MapDefaultEndpoints();
         app.MapSearchEndpoints();
+        app.MapWorkerEndpoints();
         return app;
     }
 }
