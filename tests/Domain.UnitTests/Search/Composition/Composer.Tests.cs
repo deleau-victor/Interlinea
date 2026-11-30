@@ -26,7 +26,8 @@ public sealed class ComposerTests
         IEnumerable<int>? nights = null,
         IEnumerable<DayOfWeek>? returnDays = null,
         IEnumerable<AirportCode>? origins = null,
-        BaggageOption baggage = BaggageOption.CabinOnly) => new(
+        BaggageOption baggage = BaggageOption.CabinOnly,
+        ReturnAirportOption returnAirport = ReturnAirportOption.SameCity) => new(
         origins ?? [new AirportCode("CDG")],
         new AirportCode("LIM"),
         new DateRange(December(1), December(3)),
@@ -35,7 +36,8 @@ public sealed class ComposerTests
         returnDays ?? Enum.GetValues<DayOfWeek>(),
         baggage,
         "EUR",
-        Flights.ObservedAt);
+        Flights.ObservedAt,
+        returnAirport);
 
     /// <summary>A round trip to Lima bought as one ticket.</summary>
     private static Ticket RoundTrip(int departureDay, int returnDay, string backTo = "CDG") => Flights.Ticket(
@@ -124,6 +126,33 @@ public sealed class ComposerTests
 
         // Act
         IReadOnlyList<Offer> offers = SingleTickets(FromParisOrMontreal(), ticket);
+
+        // Assert
+        offers.Should().ContainSingle().Which.Tickets.Should().ContainSingle()
+            .Which.Selected.Should().BeSameAs(ticket);
+    }
+
+    [Fact]
+    public void SingleTicket_ReturningToAnotherAirportOfTheSameCity_IsNotOfferedWhenTheExactAirportIsRequired()
+    {
+        // Arrange — left from Roissy, back to Orly, the traveller's car parked at Roissy.
+        Ticket ticket = RoundTrip(1, 20, backTo: "ORY");
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(Request(returnAirport: ReturnAirportOption.SameAirport), ticket);
+
+        // Assert
+        offers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SingleTicket_ReturningToTheAirportLeftFrom_IsOfferedWhenTheExactAirportIsRequired()
+    {
+        // Arrange — back to Roissy: the exact airport refuses Orly, not every return.
+        Ticket ticket = RoundTrip(1, 20, backTo: "CDG");
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(Request(returnAirport: ReturnAirportOption.SameAirport), ticket);
 
         // Assert
         offers.Should().ContainSingle().Which.Tickets.Should().ContainSingle()

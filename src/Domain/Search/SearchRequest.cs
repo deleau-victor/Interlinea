@@ -48,6 +48,9 @@ public sealed record SearchRequest
     /// <summary>The ISO 4217 currency code the prices are wanted in.</summary>
     public string Currency { get; }
 
+    /// <summary>Whether the way back may land at another airport of the city left from.</summary>
+    public ReturnAirportOption ReturnAirport { get; }
+
     /// <summary>When the request was made.</summary>
     public DateTimeOffset RequestedAt { get; }
 
@@ -79,6 +82,10 @@ public sealed record SearchRequest
     /// <param name="baggage">Cabin only or checked baggage.</param>
     /// <param name="currency">The ISO 4217 currency code the prices are wanted in.</param>
     /// <param name="requestedAt">When the request was made.</param>
+    /// <param name="returnAirport">
+    /// Whether the way back may land at another airport of the city left from. Same city
+    /// unless the traveller asks for the very airport.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// There is no origin, the destination is one of the origins, there is no accepted stay
     /// length or one of them is negative, there is no accepted weekday on either side, or the
@@ -93,7 +100,8 @@ public sealed record SearchRequest
         IEnumerable<DayOfWeek> returnDays,
         BaggageOption baggage,
         string currency,
-        DateTimeOffset requestedAt)
+        DateTimeOffset requestedAt,
+        ReturnAirportOption returnAirport = ReturnAirportOption.SameCity)
     {
         AirportCode[] chosen = [.. origins];
         int[] stays = [.. nights];
@@ -115,7 +123,7 @@ public sealed record SearchRequest
         Nights = stays.ToFrozenSet();
         DepartureDays = departureDays.ToFrozenSet();
         ReturnDays = returnDays.ToFrozenSet();
-        (Baggage, Currency, RequestedAt) = (baggage, currency, requestedAt);
+        (Baggage, Currency, RequestedAt, ReturnAirport) = (baggage, currency, requestedAt, returnAirport);
 
         if (DepartureDays.Count == 0)
             throw new ArgumentException("At least one departure weekday must be accepted.", nameof(departureDays));

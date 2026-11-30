@@ -154,14 +154,22 @@ public sealed class Composer(AirportCatalog airports, ConnectionPolicy connectio
     /// <summary>
     /// The trip leaves an accepted origin on a requested date pair, and comes back to the city
     /// it left from: Roissy then Orly is a trip to Paris and back, Roissy then Montreal is not,
-    /// even when Montreal is an accepted origin.
+    /// even when Montreal is an accepted origin. Back to the very airport when the traveller
+    /// asked for it, see <see cref="ReturnsHome"/>.
     /// </summary>
     /// <remarks>
     /// The return date is the day the return leaves the destination, not the day it lands.
     /// </remarks>
     private bool IsRequested(SearchRequest request, Journey[] outbound, Journey[] inbound) =>
         request.Admits(outbound[0].Origin, outbound[0].DepartureDate, inbound[0].DepartureDate)
-        && SameCity(outbound[0].Origin, inbound[^1].Destination);
+        && ReturnsHome(request, outbound[0].Origin, inbound[^1].Destination);
+
+    /// <summary>
+    /// The way back lands where the traveller accepts: the airport left from when they asked
+    /// for it, any airport of its city otherwise.
+    /// </summary>
+    private bool ReturnsHome(SearchRequest request, AirportCode origin, AirportCode arrival) =>
+        request.ReturnAirport == ReturnAirportOption.SameAirport ? arrival == origin : SameCity(origin, arrival);
 
     /// <summary>
     /// <see cref="AirportCatalog.SameCity"/> without the exception: an airport missing from the

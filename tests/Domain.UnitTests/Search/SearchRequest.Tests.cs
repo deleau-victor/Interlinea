@@ -271,4 +271,16 @@ public sealed class SearchRequestTests
         // Assert
         request.Should().ThrowExactly<ArgumentException>().Which.ParamName.Should().Be("departureWindow");
     }
+
+    // —————————————————————— RETURN AIRPORT TESTS ——————————————————————
+
+    [Fact]
+    public void Constructor_WithoutAReturnAirportChoice_AcceptsAnyAirportOfTheCity()
+    {
+        // Arrange & Act — the exact airport is the traveller's choice, never the default.
+        SearchRequest request = Request();
+
+        // Assert
+        request.ReturnAirport.Should().Be(ReturnAirportOption.SameCity);
+    }
 }
