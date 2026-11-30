@@ -4,6 +4,7 @@ using Domain.Search.Offers;
 using Domain.Search.Offers.AncillaryCosts;
 using Domain.Search.Offers.Warnings;
 using Domain.Search.Planning.Partitions;
+using Domain.TravelRules;
 
 namespace Domain.UnitTests.Search.Composition;
 
@@ -230,6 +231,176 @@ public sealed class ComposerTests
 
         // Assert
         offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(tickets);
+    }
+
+    // —————————————————————— CONNECTION TESTS ——————————————————————
+    // Paris→Madrid lands at 10:00. A self-transfer in a cabin-only search needs at least two
+    // hours and at most twenty-four.
+
+    [Fact]
+    public void ViaPartition_WithAConnectionShorterThanTheMinimum_IsNotOffered()
+    {
+        // Arrange & Act — Lima at 11:00: one hour.
+        (IReadOnlyList<Offer> offers, _) = ViaMadrid(At(1, 8), At(1, 11), At(20, 18));
+
+        // Assert
+        offers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ViaPartition_WithAConnectionOfExactlyTheMinimum_IsOffered()
+    {
+        // Arrange & Act — Lima at 12:00: two hours.
+        (IReadOnlyList<Offer> offers, Ticket[] tickets) = ViaMadrid(At(1, 8), At(1, 12), At(20, 18));
+
+        // Assert
+        offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(tickets);
+    }
+
+    [Fact]
+    public void ViaPartition_WithAConnectionLongerThanTheMaximum_IsNotOffered()
+    {
+        // Arrange & Act — Lima the next day at 12:00: twenty-six hours.
+        (IReadOnlyList<Offer> offers, _) = ViaMadrid(At(1, 8), At(2, 12), At(20, 18));
+
+        // Assert
+        offers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ViaPartition_WithAConnectionOfExactlyTheMaximum_IsOffered()
+    {
+        // Arrange & Act — Lima the next day at 10:00: twenty-four hours.
+        (IReadOnlyList<Offer> offers, Ticket[] tickets) = ViaMadrid(At(1, 8), At(2, 10), At(20, 18));
+
+        // Assert
+        offers.Should().ContainSingle().Which.Tickets.Select(t => t.Selected).Should().Equal(tickets);
+    }
+
+    // —————————————————————— AIRPORT CHANGE TESTS ——————————————————————
+
+    /// <summary>The known ground route from Roissy to Orly: 1 h 15, 25 EUR.</summary>
+    private static readonly Composer WithRoissyToOrly = new(
+        Flights.Airports,
+        Flights.Policy with
+        {
+            Transfers = [new AirportTransfer(new AirportCode("CDG"), new AirportCode("ORY"), TimeSpan.FromMinutes(75), new Money(25m, "EUR"))],
+        },
+        new ExchangeRates([]));
+
+    /// <summary>
+    /// From Madrid to Lima through Paris: Madrid→Roissy lands on the 1st at 10:00, the
+    /// Orly⇄Lima round trip leaves at <paramref name="toLimaAt"/> and lands back at Orly on
+    /// the 20th at 14:00, Orly→Madrid leaves at 18:00. Only the way out changes airport.
+    /// </summary>
+    private static IReadOnlyList<Offer> ViaParis(Composer composer, DateTimeOffset toLimaAt)
+    {
+        Ticket toParis = Flights.Ticket(80m, "EUR", Flights.Journey("MAD", "CDG", At(1, 8), duration: 2));
+        Ticket longHaul = Flights.Ticket(500m, "EUR",
+            Flights.Journey("ORY", "LIM", toLimaAt),
+            Flights.Journey("LIM", "ORY", At(20, 2)));
+        Ticket fromParis = Flights.Ticket(90m, "EUR", Flights.Journey("ORY", "MAD", At(20, 18), duration: 2));
+
+        var plan = new PartitionPlan(
+            new Partition(new AirportCode("CDG"), LegPricing.OneWays, LegPricing.RoundTrip),
+            TripSide.Destination);
+
+        return composer.Compose(Request(origins: [new AirportCode("MAD")]), [toParis, longHaul, fromParis], [plan]);
+    }
+
+    [Fact]
+    public void ViaPartition_ChangingAirportOverAKnownRoute_CostsTheTransferAndWarns()
+    {
+        // Arrange & Act — Orly at 13:15: the two hours of a self-transfer plus the 1 h 15 drive.
+        IReadOnlyList<Offer> offers = ViaParis(WithRoissyToOrly, At(1, 13).AddMinutes(15));
+
+        // Assert — from Roissy to Orly, not the other way round.
+        Offer offer = offers.Should().ContainSingle().Subject;
+        Costs(offer).Should().Equal((AncillaryKind.GroundTransfer, new Money(25m, "EUR")));
+        offer.Warnings.Should().Equal(
+            new SelfTransferWarning(2),
+            new AirportChangeWarning(new AirportCode("CDG"), new AirportCode("ORY")));
+    }
+
+    [Fact]
+    public void ViaPartition_ChangingAirportWithoutTimeForTheDrive_IsNotOffered()
+    {
+        // Arrange & Act — Orly at 13:00: three hours, enough for a self-transfer in one
+        // airport, not for one plus the drive.
+        IReadOnlyList<Offer> offers = ViaParis(WithRoissyToOrly, At(1, 13));
+
+        // Assert
+        offers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ViaPartition_ChangingAirportWithoutAKnownRoute_IsNotOffered()
+    {
+        // Arrange & Act — the same 13:15 departure, but no ground route is known.
+        IReadOnlyList<Offer> offers = ViaParis(Composer, At(1, 13).AddMinutes(15));
+
+        // Assert
+        offers.Should().BeEmpty();
+    }
+
+    // —————————————————————— SELLER TESTS ——————————————————————
+
+    [Fact]
+    public void SingleTicket_SoldBySeveralSellers_SelectsTheCheapestAndListsTheOthers()
+    {
+        // Arrange — the same flights, the dearer one first: keeping the first seen gives 700.
+        Ticket dearer = RoundTrip(1, 20);
+        Ticket cheaper = RoundTrip(1, 20) with
+        {
+            Price = new Money(650m, "EUR"),
+            Seller = new Seller("Opodo", SellerKind.Ota),
+        };
+
+        // Act
+        IReadOnlyList<Offer> offers = SingleTickets(Request(), dearer, cheaper);
+
+        // Assert
+        OfferedTicket offered = offers.Should().ContainSingle().Which.Tickets.Should().ContainSingle().Subject;
+        offered.Selected.Should().BeSameAs(cheaper);
+        offered.Alternatives.Should().ContainSingle().Which.Should().BeSameAs(dearer);
+    }
+
+    // —————————————————————— WARNING AND CURRENCY TESTS ——————————————————————
+
+    [Fact]
+    public void ViaPartition_WarnsOfEverySelfTransferAndNoProtectedConnection()
+    {
+        // Arrange — two round trips, Paris⇄Madrid and Madrid⇄Lima, the way to Lima stopping
+        // in Montreal on the same ticket. Two self-transfers in Madrid; "tickets minus one"
+        // gives 1, "every connection" gives 3.
+        Ticket paris = Flights.Ticket(150m, "EUR",
+            Flights.Journey("CDG", "MAD", At(1, 8), duration: 2),
+            Flights.Journey("MAD", "CDG", At(20, 18), duration: 2));
+        Ticket longHaul = Flights.Ticket(500m, "EUR",
+            new Journey(Flights.Flight("MAD", "YUL", At(1, 12), duration: 8), Flights.Flight("YUL", "LIM", At(1, 22), duration: 8)),
+            Flights.Journey("LIM", "MAD", At(20, 2)));
+        var plan = new PartitionPlan(
+            new Partition(new AirportCode("MAD"), LegPricing.RoundTrip, LegPricing.RoundTrip),
+            TripSide.Destination);
+
+        // Act
+        IReadOnlyList<Offer> offers = Composer.Compose(Request(), [paris, longHaul], [plan]);
+
+        // Assert
+        offers.Should().ContainSingle().Which.Warnings.Should().Equal(new SelfTransferWarning(2));
+    }
+
+    [Fact]
+    public void Compose_WithATicketInAnotherCurrency_Throws()
+    {
+        // Arrange — prices are normalized to the search currency on ingestion.
+        Ticket inDollars = RoundTrip(1, 20) with { Price = new Money(700m, "USD") };
+
+        // Act
+        Func<IReadOnlyList<Offer>> compose = () => SingleTickets(Request(), inDollars);
+
+        // Assert
+        compose.Should().ThrowExactly<ArgumentException>().Which.ParamName.Should().Be("snapshot");
     }
 
     // —————————————————————— HOTEL NIGHT TESTS ——————————————————————
