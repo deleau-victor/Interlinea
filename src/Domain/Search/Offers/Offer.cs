@@ -33,26 +33,44 @@ public sealed record Offer
     public IReadOnlyList<Connection> Connections { get; }
 
     /// <summary>
-    /// The partition who create the offer <see langword="null"/> pour un billet unique
+    /// The partition the offer goes through when it combines several tickets;
+    /// <see langword="null"/> for a single ticket, the only offer without one.
     /// </summary>
     public Partition? Via { get; }
 
     /// <summary>
     /// The ancillary cost outside of the tickets (document, transfer, hotel, checked bag)
     /// </summary>
-    public IReadOnlyList<AncillaryCost> AncillaryCosts { get; init; } = [];
+    /// <remarks>
+    /// Copied, and checked to be in the currency of the offer, when set: a cost in another
+    /// currency would otherwise only fail when the total is first read.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A cost is not in the currency of the offer.</exception>
+    public IReadOnlyList<AncillaryCost> AncillaryCosts
+    {
+        get;
+        init => field = value.All(cost => cost.Amount.Currency == Currency)
+            ? [.. value]
+            : throw new ArgumentException(
+                $"Every ancillary cost must be in {Currency}, the currency of the offer.", nameof(AncillaryCosts));
+    } = [];
 
     /// <summary>
     /// The warnings to display on the offer
     /// </summary>
-    public IReadOnlyList<OfferWarning> Warnings { get; init; } = [];
+    public IReadOnlyList<OfferWarning> Warnings { get; init => field = [.. value]; } = [];
 
     public Offer(IReadOnlyList<OfferedTicket> tickets, IReadOnlyList<Journey> outbound, IReadOnlyList<Journey> inbound, Partition? via)
     {
         if (tickets.Count == 0)
             throw new ArgumentException("An offer contains at least one ticket.", nameof(tickets));
-        if (outbound.Count == 0 || inbound.Count == 0)
-            throw new ArgumentException("An offer must contain at least an outbound.", nameof(outbound));
+        if ((via is null) != (tickets.Count == 1))
+            throw new ArgumentException(
+                "An offer without a partition is a single ticket; one through a partition combines several.", nameof(via));
+        if (outbound.Count == 0)
+            throw new ArgumentException("An offer must contain at least one outbound journey.", nameof(outbound));
+        if (inbound.Count == 0)
+            throw new ArgumentException("An offer must contain at least one inbound journey.", nameof(inbound));
         if (tickets.Select(t => t.Selected.Price.Currency).Distinct().Count() > 1)
             throw new ArgumentException("All tickets in an offer must are in the same currency.", nameof(tickets));
 
