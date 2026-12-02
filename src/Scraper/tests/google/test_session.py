@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from scraper.contract import SessionState
-from scraper.session import (
+from scraper.api.contract import SessionState
+from scraper.google.session import (
     SessionCheckFailed,
     StealthMissing,
     check_and_record,
@@ -158,7 +158,7 @@ async def test_an_expired_check_keeps_the_last_alive_visit(profile):
 async def test_every_check_is_logged_with_the_profile_s_age_and_its_last_alive_visit(profile, caplog):
     await check_and_record(FakeContext(FakePage("https://myaccount.google.com/")), str(profile), now=lambda: NOW)
 
-    with caplog.at_level(logging.INFO, logger="scraper.session"):
+    with caplog.at_level(logging.INFO, logger="scraper.google.session"):
         await check_and_record(
             FakeContext(FakePage("https://accounts.google.com/signin")), str(profile), now=lambda: NOW + timedelta(hours=30))
 

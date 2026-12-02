@@ -10,15 +10,15 @@ import pytest
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from scraper.contract import PriceQuery
-from scraper.flights_url import search_url
-from scraper.results_page import (
+from scraper.api.contract import PriceQuery
+from scraper.results.page import (
     ROWS_READY,
     SHOPPING_RESULTS,
     PageNotReadable,
     batch_in_document,
 )
-from scraper.results_reader import DegradedRegime, Patience, read_results
+from scraper.results.reader import DegradedRegime, Patience, read_results
+from scraper.results.url import search_url
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -221,7 +221,7 @@ async def test_a_custom_patience_is_honoured(clock):
 async def test_what_was_read_and_why_the_wait_ended_is_logged(clock, caplog):
     page = FakePage(clock, document=fixture("results_document_poor.html"), responses=[RICH_RESPONSE])
 
-    with caplog.at_level(logging.INFO, logger="scraper.results_reader"):
+    with caplog.at_level(logging.INFO, logger="scraper.results.reader"):
         await read(page, clock)
 
     assert "12 prices (4 self transfer), 0 left out, read from the shopping response" in caplog.text

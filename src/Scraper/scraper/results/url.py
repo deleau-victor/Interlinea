@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlencode
 
-from scraper.contract import PriceQuery
+from scraper.api.contract import PriceQuery
 
 SEARCH_ENDPOINT = "https://www.google.com/travel/flights/search"
 

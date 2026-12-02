@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from scraper.results_page import (
+from scraper.results.page import (
     PageNotReadable,
     batch_in_document,
     batch_in_response,

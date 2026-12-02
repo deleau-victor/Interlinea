@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import Error as PlaywrightError
 
-from scraper.contract import SessionState
+from scraper.api.contract import SessionState
 
 logger = logging.getLogger(__name__)
 

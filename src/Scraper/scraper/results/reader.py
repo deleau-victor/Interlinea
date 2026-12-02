@@ -1,6 +1,6 @@
 """One results page in the browser: loaded, watched until it stops moving, read in its last batch.
 
-The rows a page displays are redrawn when the rich batch arrives (see `scraper.results_page`).
+The rows a page displays are redrawn when the rich batch arrives (see `scraper.results.page`).
 The displayed prices only say WHEN the page is done; what is read is the last batch received:
 the `GetShoppingResults` response when one came, the document's `ds:1` script otherwise.
 """
@@ -14,9 +14,8 @@ from dataclasses import dataclass
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from scraper.contract import PriceQuery, Sighting
-from scraper.flights_url import search_url
-from scraper.results_page import (
+from scraper.api.contract import PriceQuery, Sighting
+from scraper.results.page import (
     PRICE,
     ROWS_READY,
     SHOPPING_RESULTS,
@@ -27,6 +26,7 @@ from scraper.results_page import (
     page_without_flights,
     read_batch,
 )
+from scraper.results.url import search_url
 
 logger = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ session, stealth applied, and Google's consent cookies.
 
 ONE profile, opened directly, never copied: whatever Google rewrites while a page loads (renewed
 cookies) stays on the volume. It is provided once by hand, and entertained by the worker's own
-visits (see `scraper.session`). Brought from flight-scraper's `transport_connecte.py`, without its
+visits (see `scraper.google.session`). Brought from flight-scraper's `transport_connecte.py`, without its
 seed-and-copies cycle, which served four workers sharing a profile.
 """
 

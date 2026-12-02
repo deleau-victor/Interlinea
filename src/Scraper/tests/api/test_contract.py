@@ -10,7 +10,7 @@ from uuid import UUID
 
 import pytest
 
-from scraper.contract import (
+from scraper.api.contract import (
     CONTRACT,
     ClaimedJob,
     JobKind,
@@ -26,7 +26,7 @@ from scraper.contract import (
     to_wire,
 )
 
-CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+CONTRACTS = Path(__file__).resolve().parents[4] / "contracts"
 
 KNOWN = {
     "claim.request.json": None,

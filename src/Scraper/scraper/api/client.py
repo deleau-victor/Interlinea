@@ -5,7 +5,7 @@ from typing import Any, Self
 
 import httpx
 
-from scraper.contract import (
+from scraper.api.contract import (
     ClaimedJob,
     Progress,
     Result,

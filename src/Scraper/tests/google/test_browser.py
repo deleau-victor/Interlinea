@@ -6,8 +6,8 @@ import stat
 
 import pytest
 
-from scraper import browser
-from scraper.browser import (
+from scraper.google import browser
+from scraper.google.browser import (
     CONSENT_COOKIES,
     PROFILE_ENV,
     ProfileBusy,
@@ -268,7 +268,7 @@ async def test_a_pruning_failure_is_logged_and_lets_the_body_s_result_through(pr
 
     monkeypatch.setattr(browser, "prune_caches", broken)
 
-    with caplog.at_level(logging.WARNING, logger="scraper.browser"):
+    with caplog.at_level(logging.WARNING, logger="scraper.google.browser"):
         async with open_browser():
             verdict = "alive"
 

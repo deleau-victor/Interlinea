@@ -7,8 +7,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from scraper.contract import PriceQuery
-from scraper.flights_url import OTA_TOKEN, QueryNotReadable, _Leg, build_tfs, search_url
+from scraper.api.contract import PriceQuery
+from scraper.results.url import OTA_TOKEN, QueryNotReadable, _Leg, build_tfs, search_url
 
 ORLY_TO_LIMA = PriceQuery(
     origin="ORY", destination="LIM", trip_type="RoundTrip",

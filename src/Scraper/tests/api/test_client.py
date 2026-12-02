@@ -8,10 +8,10 @@ from uuid import UUID
 import httpx
 import pytest
 
-from scraper.client import ApiClient, LeaseLost
-from scraper.contract import ClaimedJob, JobKind, Result, SessionState
+from scraper.api.client import ApiClient, LeaseLost
+from scraper.api.contract import ClaimedJob, JobKind, Result, SessionState
 
-CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+CONTRACTS = Path(__file__).resolve().parents[4] / "contracts"
 SEARCH_CLAIM = (CONTRACTS / "claim.response.search.json").read_text(encoding="utf-8")
 
 

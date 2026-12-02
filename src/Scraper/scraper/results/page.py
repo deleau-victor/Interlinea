@@ -22,7 +22,7 @@ from decimal import Decimal
 
 from selectolax.lexbor import LexborHTMLParser
 
-from scraper.contract import Journey, Money, Segment, Sighting
+from scraper.api.contract import Journey, Money, Segment, Sighting
 
 ROWS_READY = ".eQ35Ce"
 """The mark of a loaded results list; prices still move after it (agencies' come later)."""
