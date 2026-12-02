@@ -14,6 +14,9 @@ from scraper.api.contract import Journey, PriceQuery
 
 SEARCH_ENDPOINT = "https://www.google.com/travel/flights/search"
 
+BOOKING_ENDPOINT = "https://www.google.com/travel/flights/booking"
+"""The booking panel: both ways pinned, the sellers of that round trip."""
+
 OTA_TOKEN = "EgYIACACKAkiAA"
 """The `tfu` token that makes the travel agencies' prices appear. Measured: the session alone
 changes no price; with the token, 10 flights at 701 € instead of 18 at 897 €."""
@@ -130,6 +133,18 @@ def returns_url(query: PriceQuery, outbound: Journey, currency: str) -> str:
     return _address([pinned, way_back], query.trip_type, currency)
 
 
+def booking_url(query: PriceQuery, outbound: Journey, inbound: Journey, currency: str) -> str:
+    """The booking panel of a round trip, both ways pinned, its prices in `currency`. The agencies'
+    token alone is enough: measured on 2026-12-02, the panel the interface opens with its
+    selection context and the one loaded directly show the same 15 sellers at the same prices."""
+    if query.trip_type != "RoundTrip":
+        raise QueryNotReadable(f"a {query.trip_type} is not verified on a round-trip panel")
+    way_out, way_back = _legs(query)
+    legs = [_Leg(way_out.day, way_out.origin, way_out.destination, tuple(_pinned(s) for s in outbound.segments)),
+            _Leg(way_back.day, way_back.origin, way_back.destination, tuple(_pinned(s) for s in inbound.segments))]
+    return _address(legs, query.trip_type, currency, endpoint=BOOKING_ENDPOINT)
+
+
 def _pinned(segment) -> _Flight:
     found = _DESIGNATOR.match(segment.designator)
     if found is None:
@@ -153,7 +168,7 @@ def _legs(query: PriceQuery) -> list[_Leg]:
     return legs
 
 
-def _address(legs: list[_Leg], trip: str, currency: str) -> str:
+def _address(legs: list[_Leg], trip: str, currency: str, *, endpoint: str = SEARCH_ENDPOINT) -> str:
     parameters = {
         "tfs": build_tfs(legs, trip),
         "tfu": OTA_TOKEN,
@@ -161,4 +176,4 @@ def _address(legs: list[_Leg], trip: str, currency: str) -> str:
         "gl": "FR",
         "curr": currency,
     }
-    return f"{SEARCH_ENDPOINT}?{urlencode(parameters)}"
+    return f"{endpoint}?{urlencode(parameters)}"

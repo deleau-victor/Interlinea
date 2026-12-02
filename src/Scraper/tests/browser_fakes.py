@@ -25,8 +25,8 @@ class FakePage:
     """`goto` serves the document and, while it loads, the responses the page receives."""
 
     def __init__(self, clock, *, document="", responses=(), rows=True, rendered=RENDERED_WITH_ROWS,
-                 prices=(("€803",),), load_error=None):
-        self.clock = clock
+                 prices=(("€803",),), load_error=None, ready=ROWS_READY):
+        self.clock, self.ready = clock, ready
         self.document, self.responses, self.rows, self.rendered = document, list(responses), rows, rendered
         self.prices, self.load_error = list(prices), load_error
         self.handlers, self.visited, self.closed, self.polls = [], [], False, 0
@@ -46,7 +46,7 @@ class FakePage:
         return FakeResponse(url, self.document)
 
     async def wait_for_selector(self, selector, **options):
-        assert selector == ROWS_READY
+        assert selector == self.ready
         if not self.rows:
             raise PlaywrightTimeoutError(f"Timeout {options['timeout']}ms exceeded")
 
@@ -74,8 +74,11 @@ class FakeClock:
 
 
 class FakeContext:
-    def __init__(self, page):
-        self.page = page
+    """Hands its pages out in order, one per load: the last one again once they are spent."""
+
+    def __init__(self, *pages):
+        self.pages, self.opened = list(pages), 0
 
     async def new_page(self):
-        return self.page
+        self.opened += 1
+        return self.pages[min(self.opened, len(self.pages)) - 1]
