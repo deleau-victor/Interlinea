@@ -1,0 +1,14 @@
+Interlinea is installed as {{ .Release.Name }}.
+
+The worker starts on an EMPTY profile: it reports the Google session expired and claims nothing.
+To give it a session, copy a Firefox profile signed in to Google into its volume, worker stopped:
+
+  kubectl scale deployment {{ include "interlinea.worker" . }} --replicas=0
+  # a pod that mounts the claim {{ include "interlinea.profileClaim" . }} at /data, then:
+  kubectl cp <profile folder> <that pod>:/data/profile
+  kubectl scale deployment {{ include "interlinea.worker" . }} --replicas=1
+
+Never open that profile with the system's Firefox before copying it: a newer Firefox rewrites
+compatibility.ini, and Playwright's (1.59, Firefox 148) then refuses it.
+
+The Api: http://{{ .Values.api.ingress.host }}/swagger, a search with the token `user`.

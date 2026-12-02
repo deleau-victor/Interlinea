@@ -1,0 +1,12 @@
+{{- if not .Values.tokens.existingSecret }}
+# The two bearer tokens: `user` for the searches, `worker` for the worker's routes.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "interlinea.tokensSecret" . }}
+  labels: {{- include "interlinea.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  user: {{ required "tokens.user is required (or tokens.existingSecret)" .Values.tokens.user | quote }}
+  worker: {{ required "tokens.worker is required (or tokens.existingSecret)" .Values.tokens.worker | quote }}
+{{- end }}

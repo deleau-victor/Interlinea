@@ -1,0 +1,59 @@
+# No registry yet: the images are built locally and imported into k3s
+#   podman save interlinea-api:dev | sudo k3s ctr images import -
+# Point `repository` at the registry the day there is one.
+
+api:
+  image:
+    repository: localhost/interlinea-api
+    tag: dev
+    pullPolicy: IfNotPresent
+  # One instance: it owns the schema and migrates the base before serving.
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  ingress:
+    enabled: true
+    className: traefik
+    host: interlinea.example.org
+    tls:
+      enabled: false
+      secretName: ""
+    annotations: {}
+  # Configuration the Api reads, as environment variables (SearchRules__VerifyTopN: "20", …).
+  extraEnv: {}
+
+tokens:
+  # A Secret holding the keys `user` and `worker`. Empty: the chart creates one from the two values
+  # below, which must then be set (helm install … --set tokens.user=… --set tokens.worker=…).
+  existingSecret: ""
+  user: ""
+  worker: ""
+
+postgres:
+  # A CloudNativePG Cluster; its operator must already run in the cluster.
+  instances: 1
+  storage:
+    size: 5Gi
+    storageClass: ""
+  database: interlinea
+  owner: interlinea
+
+worker:
+  image:
+    repository: localhost/interlinea-worker
+    tag: dev
+    pullPolicy: IfNotPresent
+  # How often the Google session is checked, which keeps it alive.
+  keepaliveHours: 6
+  # pwuser, the unprivileged user of Playwright's image: it must own the profile's volume.
+  uid: 1001
+  profile:
+    # The Firefox profile carrying the Google session, provided by hand (see NOTES). Written by the
+    # worker at every page: never shared, never read-only.
+    size: 1Gi
+    storageClass: ""
+    existingClaim: ""
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 2Gi }

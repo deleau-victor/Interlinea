@@ -1,0 +1,11 @@
+# The build context of src/Api/Dockerfile is the repository's root: what the image needs is copied
+# by name, but a bin/ or obj/ of the machine that builds would bring its own restore (with its own
+# absolute paths) into the image.
+**/bin
+**/obj
+.git
+.vs
+.vscode
+TestResults
+src/Scraper/.venv
+**/__pycache__

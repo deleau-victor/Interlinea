@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "interlinea.api" . }}
+  labels:
+    {{- include "interlinea.labels" . | nindent 4 }}
+    app.kubernetes.io/name: api
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: interlinea
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: interlinea
+        app.kubernetes.io/name: api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: api
+          image: "{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # The base's credentials, from the Secret CloudNativePG keeps; Npgsql reads key=value pairs.
+            - name: DB_HOST
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.database" . }}-app, key: host } }
+            - name: DB_PORT
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.database" . }}-app, key: port } }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.database" . }}-app, key: dbname } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.database" . }}-app, key: username } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.database" . }}-app, key: password } }
+            - name: ConnectionStrings__interlinea
+              value: "Host=$(DB_HOST);Port=$(DB_PORT);Database=$(DB_NAME);Username=$(DB_USER);Password=$(DB_PASSWORD)"
+            - name: Tokens__User
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.tokensSecret" . }}, key: user } }
+            - name: Tokens__Worker
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.tokensSecret" . }}, key: worker } }
+            {{- range $name, $value := .Values.api.extraEnv }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          livenessProbe:
+            httpGet: { path: /alive, port: http }
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          startupProbe:
+            # The first start migrates the base and loads the reference data.
+            httpGet: { path: /alive, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "interlinea.api" . }}
+  labels: {{- include "interlinea.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/part-of: interlinea
+    app.kubernetes.io/name: api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- if .Values.api.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "interlinea.api" . }}
+  labels: {{- include "interlinea.labels" . | nindent 4 }}
+  {{- with .Values.api.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.api.ingress.className }}
+  {{- if .Values.api.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.api.ingress.host | quote }}]
+      secretName: {{ required "api.ingress.tls.secretName is required with TLS" .Values.api.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.api.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "interlinea.api" . }}
+                port: { name: http }
+{{- end }}

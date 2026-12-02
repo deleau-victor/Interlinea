@@ -1,0 +1,6 @@
+apiVersion: v2
+name: interlinea
+description: Interlinea's Api, its PostgreSQL (CloudNativePG), and the worker that reads Google Flights.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,79 @@
+{{- if not .Values.worker.profile.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "interlinea.profileClaim" . }}
+  labels: {{- include "interlinea.labels" . | nindent 4 }}
+  annotations:
+    # The profile carries a live Google session, provided by hand: an uninstall must not drop it.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.worker.profile.size }}
+  {{- with .Values.worker.profile.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "interlinea.worker" . }}
+  labels:
+    {{- include "interlinea.labels" . | nindent 4 }}
+    app.kubernetes.io/name: worker
+spec:
+  # One worker, one profile: two browsers on one Google session tear it, and a rolling update
+  # would run two for a while.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: interlinea
+      app.kubernetes.io/name: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: interlinea
+        app.kubernetes.io/name: worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.worker.uid }}
+        runAsGroup: {{ .Values.worker.uid }}
+        fsGroup: {{ .Values.worker.uid }}
+      # A job interrupted runs out its lease and is read again: no need to wait long for it.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: worker
+          image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag }}"
+          imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
+          env:
+            - name: INTERLINEA_API_URL
+              value: "http://{{ include "interlinea.api" . }}:8080"
+            - name: INTERLINEA_WORKER_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ include "interlinea.tokensSecret" . }}, key: worker } }
+            # The profile in a folder of the volume: the worker keeps its lock and its session
+            # record beside it, never inside.
+            - name: INTERLINEA_FIREFOX_PROFILE
+              value: /data/profile
+            - name: INTERLINEA_KEEPALIVE_HOURS
+              value: {{ .Values.worker.keepaliveHours | quote }}
+          volumeMounts:
+            - name: profile
+              mountPath: /data
+            - name: shm
+              mountPath: /dev/shm
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+      volumes:
+        - name: profile
+          persistentVolumeClaim:
+            claimName: {{ include "interlinea.profileClaim" . }}
+        # Firefox's shared memory: the default 64 MB of a container makes pages crash.
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
