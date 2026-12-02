@@ -4,7 +4,12 @@ using Domain.Search.Planning;
 namespace Api.Contracts;
 
 /// <summary>A price Google displayed on a results page: no seller, no booking link.</summary>
-internal sealed record SightingDto(IReadOnlyList<JourneyDto> Journeys, MoneyDto Price)
+/// <param name="SelfTransfer">
+/// Google put the trip together from several tickets ("Self transfer"): virtual interlining it
+/// sells itself. The domain has no word for it yet: the Api keeps the mark, and leaves these
+/// prices out while it composes single tickets only.
+/// </param>
+internal sealed record SightingDto(IReadOnlyList<JourneyDto> Journeys, MoneyDto Price, bool SelfTransfer = false)
 {
     /// <inheritdoc cref="SegmentDto.ToDomain"/>
     public PriceSighting ToDomain(AirportCatalog airports) =>

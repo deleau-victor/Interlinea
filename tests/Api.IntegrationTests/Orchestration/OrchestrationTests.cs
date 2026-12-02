@@ -110,6 +110,43 @@ public sealed class OrchestrationTests
     }
 
     [Fact]
+    public async Task ASelfTransfer_IsNeverVerified_EvenTheCheapest()
+    {
+        // Arrange — Google's own assembly of two tickets at 500, a single ticket at 700: this
+        // slice composes single tickets only.
+        await using ApiFactory api = await NewSearchApiAsync();
+        Guid search = await api.StartAsync(ParisToLima());
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto page = await worker.ClaimAsync();
+
+        // Act
+        await worker.ReportAsync(page, page.Done(SelfTransfer(500m, Trip(12, 12, hour: 8)), Sighting(700m, Direct())));
+
+        // Assert
+        (await api.VerificationsOfAsync(search)).Select(PriceOf).Should().Equal(700m);
+    }
+
+    [Fact]
+    public async Task OnlySelfTransfers_CompleteTheSearch_WithoutOffers()
+    {
+        // Arrange — nothing left to verify: the search ends here, it does not wait in a phase
+        // that no job will ever move on.
+        await using ApiFactory api = await NewSearchApiAsync();
+        Guid search = await api.StartAsync(ParisToLima());
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto page = await worker.ClaimAsync();
+
+        // Act
+        await worker.ReportAsync(page, page.Done(SelfTransfer(500m, Trip(12, 12, hour: 8)), SelfTransfer(600m, Direct())));
+
+        // Assert
+        SearchStatusDto status = await api.StatusAsync(search);
+        status.Status.Should().Be(SearchStatus.Completed);
+        status.Offers.Should().BeEmpty();
+        (await api.VerificationsOfAsync(search)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task OnePageAbandoned_TheOthersAreStillVerified()
     {
         // Arrange — the 1st of December could not be read, the 2nd could.
@@ -187,6 +224,23 @@ public sealed class OrchestrationTests
 
         // Assert — weighed against each other alone, they would score 600 and 700.
         (await api.StatusAsync(search)).Offers.Select(offer => offer.Score).Should().Equal(675m, 775m);
+    }
+
+    [Fact]
+    public async Task AShortSelfTransfer_IsNotTheYardstick()
+    {
+        // Arrange — the same 12-hour direct as above, but Google's assembly of two tickets: single
+        // tickets are weighed against single tickets. Taken as the yardstick, it would make the
+        // two 18-hour offers score 675 and 775.
+        await using ApiFactory api = await NewSearchApiAsync();
+        Guid search = await api.StartAsync(ParisToLima());
+        SightingDto[] sightings = [SelfTransfer(2000m, Direct()), Sighting(600m, Trip(18, 18, hour: 8)), Sighting(700m, Trip(18, 18, hour: 9))];
+
+        // Act
+        await api.DrainAsync(Reading(sightings));
+
+        // Assert
+        (await api.StatusAsync(search)).Offers.Select(offer => offer.Score).Should().Equal(600m, 700m);
     }
 
     [Fact]

@@ -31,7 +31,8 @@
       "price": {
         "amount": 834,
         "currency": "EUR"
-      }
+      },
+      "selfTransfer": false
     },
     {
       "journeys": [
@@ -73,7 +74,8 @@
       "price": {
         "amount": 712,
         "currency": "EUR"
-      }
+      },
+      "selfTransfer": false
     }
   ],
   "tickets": null

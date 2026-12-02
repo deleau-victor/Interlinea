@@ -210,7 +210,7 @@ internal sealed partial class JobQueue(
                 Id = Guid.NewGuid(),
                 JobId = job.Id,
                 SearchId = job.SearchId,
-                Body = ContractJson.Serialize(SightingDto.Of(sighting)),
+                Body = ContractJson.Serialize(SightingDto.Of(sighting) with { SelfTransfer = read.SelfTransfer }),
                 ObservedAt = now,
             });
         }

@@ -91,6 +91,26 @@ def test_a_verify_claim_carries_the_sighting_to_check():
     assert job.query is None
 
 
+def test_a_self_transfer_is_read_and_written_back():
+    # Google's own assembly of several tickets: the Api leaves it out, the worker only says it.
+    result = sample("result.search.done.json")
+    result["sightings"][1]["selfTransfer"] = True
+
+    read = Result.from_json(result)
+
+    assert [sighting.self_transfer for sighting in read.sightings] == [False, True]
+    assert written(read.to_json()) == result
+
+
+def test_a_sighting_without_its_self_transfer_mark_is_refused():
+    # Absent, it would read as a single ticket: the Api would verify Google's assembly.
+    result = sample("result.search.done.json")
+    del result["sightings"][0]["selfTransfer"]
+
+    with pytest.raises(KeyError, match="selfTransfer"):
+        Result.from_json(result)
+
+
 def test_an_empty_search_says_no_flight_with_an_empty_list():
     result = Result.from_json(sample("result.search.empty.json"))
 

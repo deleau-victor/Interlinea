@@ -101,6 +101,10 @@ internal static class OrchestrationKit
         return new SightingDto([trip[0]], new MoneyDto(price, currency));
     }
 
+    /// <summary>A trip Google put together from several tickets, itself: "Self transfer".</summary>
+    public static SightingDto SelfTransfer(decimal price, IReadOnlyList<JourneyDto> trip) =>
+        Sighting(price, trip) with { SelfTransfer = true };
+
     /// <summary>The verified price of the round trip a sighting showed the way out of.</summary>
     public static TicketDto TicketFor(SightingDto sighting, decimal price, bool checkedBagIncluded = false) =>
         new(Trips[KeyOf(sighting.Journeys[0])], new MoneyDto(price, sighting.Price.Currency), "Air France", SellerKind.Carrier,

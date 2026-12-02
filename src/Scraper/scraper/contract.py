@@ -201,13 +201,20 @@ class Sighting:
 
     journeys: tuple[Journey, ...]
     price: Money
+    self_transfer: bool = False
+    """Google put the trip together from several tickets ("Self transfer"). The worker says it;
+    what to do with it is the Api's business."""
 
     @classmethod
     def from_json(cls, message: dict[str, Any]) -> Self:
-        return cls(_journeys(message), Money.from_json(message["price"]))
+        return cls(_journeys(message), Money.from_json(message["price"]), message["selfTransfer"])
 
     def to_json(self) -> dict[str, Any]:
-        return {"journeys": [journey.to_json() for journey in self.journeys], "price": self.price.to_json()}
+        return {
+            "journeys": [journey.to_json() for journey in self.journeys],
+            "price": self.price.to_json(),
+            "selfTransfer": self.self_transfer,
+        }
 
 
 @dataclass(frozen=True)

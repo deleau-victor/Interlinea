@@ -60,21 +60,23 @@ internal sealed class SearchOrchestrator(
     }
 
     /// <summary>
-    /// The sightings with the best provisional score get their booking panel read; with none,
-    /// Google has no flight and the search is over, without offers.
+    /// The sightings with the best provisional score get their booking panel read; with none
+    /// sold as a single ticket, the search is over, without offers.
     /// </summary>
     private async Task QueueVerificationsAsync(SearchEntity search, SearchRequest request, CancellationToken cancellation)
     {
-        List<SightingEntity> read = await db.Sightings.Where(s => s.SearchId == search.Id).ToListAsync(cancellation);
-        if (read.Count == 0)
+        List<(SightingEntity Entity, SightingDto Shown)> singleTickets = [.. (await db.Sightings.Where(s => s.SearchId == search.Id).ToListAsync(cancellation))
+            .Select(entity => (Entity: entity, Shown: ContractJson.Deserialize<SightingDto>(entity.Body)))
+            .Where(read => !read.Shown.SelfTransfer)];
+        if (singleTickets.Count == 0)
         {
             Finish(search, SearchStatus.Completed);
             return;
         }
 
         // By reference: two sightings of the same flights at the same price are still two rows.
-        var entityOf = read.ToDictionary<SightingEntity, PriceSighting, SightingEntity>(
-            entity => ContractJson.Deserialize<SightingDto>(entity.Body).ToDomain(airports), entity => entity, ReferenceEqualityComparer.Instance);
+        var entityOf = singleTickets.ToDictionary<(SightingEntity Entity, SightingDto Shown), PriceSighting, SightingEntity>(
+            read => read.Shown.ToDomain(airports), read => read.Entity, ReferenceEqualityComparer.Instance);
         IReadOnlyList<PriceSighting> ranked = RankerIn(request.Currency).RankSightings(entityOf.Keys);
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -116,10 +118,15 @@ internal sealed class SearchOrchestrator(
         [.. (await db.Tickets.Where(t => t.SearchId == searchId).ToListAsync(cancellation))
             .Select(entity => ContractJson.Deserialize<TicketDto>(entity.Body).ToDomain(entity.Id, airports))];
 
-    /// <summary>The shortest trip each way among every sighting of the search, verified or not.</summary>
+    /// <summary>
+    /// The shortest trip each way among every sighting of the search, verified or not, sold as a
+    /// single ticket: Google's own assemblies of several are not what this search composes.
+    /// </summary>
     private async Task<ReferenceDurations?> MeasuredAsync(Guid searchId, CancellationToken cancellation) =>
         Ranker.Measure((await db.Sightings.Where(s => s.SearchId == searchId).Select(s => s.Body).ToListAsync(cancellation))
-            .Select(body => ContractJson.Deserialize<SightingDto>(body).ToDomain(airports)));
+            .Select(ContractJson.Deserialize<SightingDto>)
+            .Where(sighting => !sighting.SelfTransfer)
+            .Select(sighting => sighting.ToDomain(airports)));
 
     private Ranker RankerIn(CurrencyCode currency) => new(Rules.WeightsIn(currency, rates.Current));
 

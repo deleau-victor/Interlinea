@@ -34,6 +34,24 @@ public sealed class ResultTests
     }
 
     [Fact]
+    public async Task Result_ASelfTransfer_IsRecordedWithItsMark()
+    {
+        // Arrange — the sighting goes through the domain on its way in, and the domain does not
+        // know the mark: it must survive the trip, or the orchestrator would verify it.
+        await using ApiFactory api = await NewApiAsync();
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+
+        // Act
+        await worker.ReportAsync(claimed, claimed.Done(Sighting(600m) with { SelfTransfer = true }, Sighting(700m)));
+
+        // Assert
+        (await api.SightingsOfAsync(job.Id)).Select(s => ContractJson.Deserialize<SightingDto>(s.Body))
+            .Select(s => (s.Price.Amount, s.SelfTransfer)).Should().BeEquivalentTo([(600m, true), (700m, false)]);
+    }
+
+    [Fact]
     public async Task Result_DoneWithAnEmptyList_MeansNoFlight_NotAFailure()
     {
         // Arrange
