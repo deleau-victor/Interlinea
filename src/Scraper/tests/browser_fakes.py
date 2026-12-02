@@ -1,0 +1,81 @@
+"""A browser page without Firefox nor Google: it serves a captured document and the responses
+the page would receive, and a clock that only moves when the reader waits."""
+
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
+from scraper.results.page import ROWS_READY, SHOPPING_RESULTS
+
+SHOPPING_URL = f"https://www.google.com/_/FlightsFrontendUi/data/travel.frontend.flights{SHOPPING_RESULTS}?rt=c"
+RENDERED_WITH_ROWS = '<div jsname="mG3Az"><ul><li class="pIav2d">803</li></ul></div>'
+
+
+class FakeResponse:
+    def __init__(self, url: str, body: str | None):
+        self.url = url
+        self._body = body
+
+    async def text(self) -> str:
+        if self._body is None:
+            raise PlaywrightError("Response body is unavailable for redirect responses")
+        return self._body
+
+
+class FakePage:
+    """`goto` serves the document and, while it loads, the responses the page receives."""
+
+    def __init__(self, clock, *, document="", responses=(), rows=True, rendered=RENDERED_WITH_ROWS,
+                 prices=(("€803",),), load_error=None):
+        self.clock = clock
+        self.document, self.responses, self.rows, self.rendered = document, list(responses), rows, rendered
+        self.prices, self.load_error = list(prices), load_error
+        self.handlers, self.visited, self.closed, self.polls = [], [], False, 0
+
+    def on(self, event, handler):
+        assert event == "response"
+        self.handlers.append(handler)
+
+    async def goto(self, url, **options):
+        assert options["wait_until"] == "domcontentloaded"
+        self.visited.append(url)
+        if self.load_error is not None:
+            raise self.load_error
+        for response in self.responses:
+            for handler in self.handlers:
+                handler(response)
+        return FakeResponse(url, self.document)
+
+    async def wait_for_selector(self, selector, **options):
+        assert selector == ROWS_READY
+        if not self.rows:
+            raise PlaywrightTimeoutError(f"Timeout {options['timeout']}ms exceeded")
+
+    async def content(self):
+        return self.rendered
+
+    async def eval_on_selector_all(self, selector, expression):
+        """The prices displayed at each poll: the last snapshot stays once the list is spent."""
+        self.polls += 1
+        return list(self.prices[min(self.polls, len(self.prices)) - 1])
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class FakeContext:
+    def __init__(self, page):
+        self.page = page
+
+    async def new_page(self):
+        return self.page

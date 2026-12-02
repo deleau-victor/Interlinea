@@ -3,6 +3,9 @@
 The rows a page displays are redrawn when the rich batch arrives (see `scraper.results.page`).
 The displayed prices only say WHEN the page is done; what is read is the last batch received:
 the `GetShoppingResults` response when one came, the document's `ds:1` script otherwise.
+
+A search page and the returns of a pinned way out are the same kind of page (measured on
+2026-12-02): both are read by `read_page`.
 """
 
 import asyncio
@@ -19,6 +22,7 @@ from scraper.results.page import (
     PRICE,
     ROWS_READY,
     SHOPPING_RESULTS,
+    BatchRead,
     PageNotReadable,
     batch_in_document,
     batch_in_response,
@@ -47,19 +51,57 @@ class Patience:
     cap_seconds: float = 18
 
 
+PATIENCE = Patience()
+"""What a page is given unless told otherwise."""
+
+
+@dataclass(frozen=True)
+class PageRead:
+    """A page read in its last batch, and how: where the batch came from, what ended the wait."""
+
+    batch: BatchRead
+    source: str
+    ended_by: str
+    waited: float
+    displayed: int
+
+    def describe(self) -> str:
+        sightings = self.batch.sightings
+        return (f"{len(sightings)} prices ({sum(s.self_transfer for s in sightings)} self transfer), "
+                f"{self.batch.left_out} left out, read from the {self.source}; "
+                f"{self.displayed} displayed, wait ended {self.ended_by} after {self.waited:.1f} s")
+
+
 async def read_results(
     context,
     query: PriceQuery,
     currency: str,
     *,
-    patience: Patience = Patience(),
+    patience: Patience = PATIENCE,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> list[Sighting]:
     """The prices the results page of `query` shows, in `currency`: an empty list when Google has
     no flight. Raises `DegradedRegime` on the captcha, `PageNotReadable` when nothing could be
     measured, `QueryNotReadable` for a query no address can say."""
-    url = search_url(query, currency)
+    read = await read_page(context, search_url(query, currency), currency, patience=patience, clock=clock, sleep=sleep)
+    if read is None:
+        return []
+    logger.info("%s→%s %s: %s", query.origin, query.destination, query.departure_from, read.describe())
+    return read.batch.sightings
+
+
+async def read_page(
+    context,
+    url: str,
+    currency: str,
+    *,
+    patience: Patience = PATIENCE,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> PageRead | None:
+    """The page at `url`, read in its last batch once its prices stood still; None when Google
+    rendered it without flight. At least one price read whole, or `PageNotReadable`."""
     page = await context.new_page()
     responses = []
     page.on("response", lambda response: responses.append(response) if SHOPPING_RESULTS in response.url else None)
@@ -68,22 +110,17 @@ async def read_results(
         if captcha_served(document):
             raise DegradedRegime("Google served its captcha instead of the results")
         if not await _rows_shown(page, patience):
-            return []
+            return None
 
         ended_by, waited, displayed = await _wait_until_still(page, patience, clock, sleep)
         source, batch = await _last_batch(responses, document)
         read = read_batch(batch, currency) if batch is not None else None
         if read is None or not read.sightings:
             if (read is None or read.itineraries == 0) and page_without_flights(await page.content()):
-                return []
+                return None
             raise PageNotReadable(f"rows displayed, none read whole from the {source} "
                                   f"({read.left_out if read else 0} itineraries left out)")
-
-        logger.info("%s→%s %s: %d prices (%d self transfer), %d left out, read from the %s; "
-                    "%d displayed, wait ended %s after %.1f s",
-                    query.origin, query.destination, query.departure_from, len(read.sightings),
-                    sum(s.self_transfer for s in read.sightings), read.left_out, source, displayed, ended_by, waited)
-        return read.sightings
+        return PageRead(read, source, ended_by, waited, displayed)
     finally:
         await page.close()
 
