@@ -4,6 +4,7 @@ using Api.Persistence;
 using Api.Searches;
 using Domain.Fares;
 using Domain.Reference.Airports;
+using Domain.Reference.Carriers;
 using Domain.Search.Planning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -37,7 +38,7 @@ internal readonly record struct ResultOutcome(LeaseOutcome Outcome, string? Prob
 /// </summary>
 internal sealed partial class JobQueue(
     InterlineaDbContext db, TimeProvider clock, IOptions<JobOptions> options, Breaker breaker,
-    AirportCatalog airports, ILogger<JobQueue> logger)
+    AirportCatalog airports, CarrierNames carriers, ILogger<JobQueue> logger)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
@@ -197,9 +198,10 @@ internal sealed partial class JobQueue(
             return "A search job that was read reports its sightings: an empty list when Google has no flight.";
 
         var sightings = new List<SightingEntity>();
-        foreach (SightingDto read in result.Sightings)
+        foreach (SightingDto shown in result.Sightings)
         {
-            if (Placed(job, read.Journeys, () => read.ToDomain(airports)) is not { } sighting)
+            SightingDto read = shown.Journeys is null ? shown : shown with { Journeys = Operated(shown.Journeys) };
+            if (Placed(job, () => read.ToDomain(airports)) is not { } sighting)
                 continue;
             if (sighting.Price.Currency != currency)
                 return $"A sighting in {sighting.Price.Currency} for a search in {currency}.";
@@ -228,10 +230,11 @@ internal sealed partial class JobQueue(
 
         Guid sightingId = job.SightingId ?? throw new InvalidOperationException($"Verification job {job.Id} names no sighting.");
         var tickets = new List<TicketEntity>();
-        foreach (TicketDto read in result.Tickets)
+        foreach (TicketDto sold in result.Tickets)
         {
             var id = Guid.NewGuid();
-            if (Placed(job, read.Journeys, () => read.ToDomain(id, airports)) is not { } ticket)
+            TicketDto read = sold.Journeys is null ? sold : sold with { Journeys = Operated(sold.Journeys) };
+            if (Placed(job, () => read.ToDomain(id, airports)) is not { } ticket)
                 continue;
             if (ticket.Price.Currency != currency)
                 return $"A ticket in {ticket.Price.Currency} for a search in {currency}.";
@@ -254,36 +257,44 @@ internal sealed partial class JobQueue(
 
     /// <summary>
     /// The flights read, placed in time by the airport catalog; <see langword="null"/> when one of
-    /// their airports is unknown to it, which costs this price alone, not the whole page. Logs the
-    /// operating carriers Google names, kept as the selling carrier until names are translated to codes.
+    /// their airports is unknown to it, which costs this price alone, not the whole page.
     /// </summary>
-    private T? Placed<T>(JobEntity job, IReadOnlyList<JourneyDto>? journeys, Func<T> convert) where T : class
+    private T? Placed<T>(JobEntity job, Func<T> convert) where T : class
     {
-        T placed;
         try
         {
-            placed = convert();
+            return convert();
         }
         catch (KeyNotFoundException unknown)
         {
             LogUnknownAirport(logger, job.Id, unknown.Message);
             return null;
         }
+    }
 
-        foreach (SegmentDto segment in (journeys ?? []).SelectMany(journey => journey.Segments ?? []))
-        {
-            if (segment.OperatedBy is { } name)
-                LogOperatedBy(logger, segment.Designator, name, segment.OperatingCarrier);
-        }
+    private List<JourneyDto> Operated(IReadOnlyList<JourneyDto> journeys) =>
+        [.. journeys.Select(journey => journey.Segments is null ? journey : journey with { Segments = [.. journey.Segments.Select(Operated)] })];
 
-        return placed;
+    /// <summary>
+    /// The carrier flying the segment: the one Google names, by its code on the day of the flight;
+    /// the carrier selling it when Google names none, or one the reference data does not know.
+    /// </summary>
+    private SegmentDto Operated(SegmentDto segment)
+    {
+        if (segment.OperatedBy is not { } name)
+            return segment;
+        if (carriers.TryResolve(name, DateOnly.FromDateTime(segment.DepartureLocal), out CarrierCode code))
+            return segment with { OperatingCarrier = code.Value };
+
+        LogUnknownOperator(logger, segment.Designator, name, segment.OperatingCarrier);
+        return segment;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId}: a price left out, {Reason}")]
     private static partial void LogUnknownAirport(ILogger logger, Guid jobId, string reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "{Designator} is operated by {Name}: kept as {Carrier} until operator names are translated to codes")]
-    private static partial void LogOperatedBy(ILogger logger, string designator, string name, string carrier);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Designator} is operated by {Name}, a name no carrier bears alone that day: kept as {Carrier}; an alias in ReferenceData:CarrierAliases would place it")]
+    private static partial void LogUnknownOperator(ILogger logger, string designator, string name, string carrier);
 
     private async Task<CurrencyCode> CurrencyOfAsync(Guid searchId, CancellationToken cancellation)
     {

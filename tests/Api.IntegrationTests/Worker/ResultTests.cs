@@ -234,25 +234,86 @@ public sealed class ResultTests
         (await api.SightingsOfAsync(job.Id)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Result_AnOperatorGoogleNames_IsLogged_AndTheSellingCarrierKept()
+    /// <summary>The 1st of December 2026's flight to Lima, flown by the carrier Google names.</summary>
+    private static SightingDto FlownBy(string name)
     {
-        // Arrange — "Level" flies this one; Google gives its name, no code.
+        SightingDto shown = Sighting(600m);
+        SegmentDto flight = shown.Journeys[0].Segments[0];
+        return shown with { Journeys = [new JourneyDto([flight with { OperatedBy = name }])] };
+    }
+
+    private static async Task<string> OperatorRecordedAsync(ApiFactory api, Guid job) =>
+        ContractJson.Deserialize<SightingDto>((await api.SightingsOfAsync(job)).Single().Body).Journeys[0].Segments[0].OperatingCarrier;
+
+    [Fact]
+    public async Task Result_AnOperatorGoogleNames_FliesTheSegment_UnderItsCodeOnTheDay()
+    {
+        // Arrange — "Level" was LV until 2025-11-30, LL since: this flight is in December 2026.
         await using ApiFactory api = await NewApiAsync();
         JobEntity job = await api.SeedOneSearchJobAsync();
         using HttpClient worker = api.Worker();
         ClaimedJobDto claimed = await worker.ClaimAsync();
-        SightingDto shown = Sighting(600m);
-        SegmentDto flight = shown.Journeys[0].Segments[0];
-        SightingDto operated = shown with { Journeys = [new JourneyDto([flight with { OperatedBy = "Level" }])] };
 
         // Act
-        await worker.ReportAsync(claimed, claimed.Done(operated));
+        await worker.ReportAsync(claimed, claimed.Done(FlownBy("Level")));
+
+        // Assert — sold by AF, flown by LL.
+        (await OperatorRecordedAsync(api, job.Id)).Should().Be("LL");
+    }
+
+    [Fact]
+    public async Task Result_AnOperatorGoogleNamesOnABookingPanel_FliesTheTicket()
+    {
+        // Arrange — the booking panel names its operators too: the tickets carry them.
+        await using ApiFactory api = await NewApiAsync();
+        (JobEntity verify, _) = await api.SeedVerificationAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+        TicketDto sold = TicketAt(812m);
+        SegmentDto flight = sold.Journeys[0].Segments[0];
+        TicketDto flownByLevel = sold with { Journeys = [new JourneyDto([flight with { OperatedBy = "Level" }]), sold.Journeys[1]] };
+
+        // Act
+        await worker.ReportAsync(claimed, claimed.Verified(flownByLevel));
 
         // Assert
-        api.Logs.Entries.Should().Contain(entry => entry.Message.Contains("Level") && entry.Message.Contains(flight.Designator));
-        SightingDto recorded = ContractJson.Deserialize<SightingDto>((await api.SightingsOfAsync(job.Id)).Single().Body);
-        recorded.Journeys[0].Segments[0].OperatingCarrier.Should().Be(flight.OperatingCarrier);
+        TicketDto recorded = ContractJson.Deserialize<TicketDto>((await api.TicketsOfAsync(verify.Id)).Single().Body);
+        recorded.Journeys[0].Segments[0].OperatingCarrier.Should().Be("LL");
+    }
+
+    [Fact]
+    public async Task Result_AnOperatorKnownByItsAlias_FliesTheSegment()
+    {
+        // Arrange — Google writes "Latam Airlines Brasil", the reference data "LATAM Brasil":
+        // the alias in appsettings.json says JJ.
+        await using ApiFactory api = await NewApiAsync();
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+
+        // Act
+        await worker.ReportAsync(claimed, claimed.Done(FlownBy("Latam Airlines Brasil")));
+
+        // Assert
+        (await OperatorRecordedAsync(api, job.Id)).Should().Be("JJ");
+    }
+
+    [Fact]
+    public async Task Result_AnOperatorNoCarrierBearsAlone_IsLogged_AndTheSellingCarrierKept()
+    {
+        // Arrange — two carriers are called Iberojet today: neither is guessed.
+        await using ApiFactory api = await NewApiAsync();
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+
+        // Act
+        await worker.ReportAsync(claimed, claimed.Done(FlownBy("Iberojet")));
+
+        // Assert — the sighting is kept, sold and flown by AF, and the name is said.
+        (await OperatorRecordedAsync(api, job.Id)).Should().Be("AF");
+        api.Logs.Entries.Should().Contain(entry =>
+            entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning && entry.Message.Contains("Iberojet"));
     }
 
     // —————————————————————— FAILED, DEGRADED ——————————————————————

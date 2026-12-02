@@ -5,7 +5,7 @@ namespace Api.ReferenceData;
 
 /// <summary>
 /// Builds the airport catalog from the OpenTravelData points of reference
-/// (<c>optd_por_public.csv</c>, CC BY 4.0), fetched by <c>scripts/download-airports.sh</c>.
+/// (<c>optd_por_public.csv</c>, CC BY 4.0), fetched by <c>scripts/download-reference-data.sh</c>.
 /// </summary>
 /// <remarks>
 /// The file lists every point of reference: cities, rail stations, heliports, airports, some
@@ -30,7 +30,7 @@ internal static partial class AirportCatalogLoader
     {
         if (!File.Exists(path))
             throw new FileNotFoundException(
-                $"No airport data at {path}: run scripts/download-airports.sh, or set {ConfigurationKey}.", path);
+                $"No airport data at {path}: run scripts/download-reference-data.sh, or set {ConfigurationKey}.", path);
 
         using IEnumerator<string> lines = File.ReadLines(path).GetEnumerator();
         if (!lines.MoveNext())

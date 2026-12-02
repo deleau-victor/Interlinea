@@ -152,7 +152,7 @@ public sealed class AirportCatalogLoaderTests
         Func<AirportCatalog> load = () => AirportCatalogLoader.Load(missing, new RecordingLogger());
 
         // Assert
-        load.Should().ThrowExactly<FileNotFoundException>().WithMessage("*scripts/download-airports.sh*");
+        load.Should().ThrowExactly<FileNotFoundException>().WithMessage("*scripts/download-reference-data.sh*");
     }
 
     [Fact]

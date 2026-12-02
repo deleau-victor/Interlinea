@@ -9,8 +9,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Fetched by scripts/download-airports.sh, not committed: shipped next to the Api. -->
+    <!-- Fetched by scripts/download-reference-data.sh, not committed: shipped next to the Api. -->
     <None Update="ReferenceData/optd_por_public.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="ReferenceData/optd_airlines.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

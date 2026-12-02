@@ -1,0 +1,15 @@
+pk^env_id^validity_from^validity_to^3char_code^2char_code^num_code^name^name2^alliance_code^alliance_status^type^wiki_link^flt_freq^alt_names^bases^key^version^parent_pk_list^successor_pk_list
+air-air-france-v1^^1933-10-07^^AFR^AF^57^Air France^^Skyteam^Member^^https://en.wikipedia.org/wiki/Air_France^240643^en|Air France|^CDG^air-air-france^1^^
+air-iberia-express-v1^^2012-03-25^^IBS^I2^60^Iberia Express^^OneWorld^Affiliate^^https://en.wikipedia.org/wiki/Iberia_Express^23800^en|Iberia Express|^^air-iberia-express^1^^
+air-iberia-v1^^1927-06-28^^IBE^IB^75^Iberia^^OneWorld^Member^^https://en.wikipedia.org/wiki/Iberia_%28airline%29^59128^en|Iberia|^^air-iberia^1^^
+air-klm-v1^^1919-10-07^^KLM^KL^74^KLM^KLM Royal Dutch Airlines^Skyteam^Member^^https://en.wikipedia.org/wiki/KLM^244708^en|KLM|=en|KLM Royal Dutch Airlines|^^air-klm^1^^
+air-lan-peru-v1^^1998-01-01^^LPE^LP^544^LATAM Perú^^^^^https://en.wikipedia.org/wiki/LATAM_Per%C3%BA^70778^en|LATAM Perú|p=en|LAN Perú|h^LIM^air-lan-peru^1^^
+air-level-airline-v1^^2017-06-01^2025-11-30^^LV^0^Level^^^^P^https://en.wikipedia.org/wiki/Level_(airline)^^en|Level|=ja|レベル|=zh|水平航空|^BCN=ORY=VIE^air-level-airline^1^^
+air-level-airline-v2^^2025-12-01^^LVL^LL^0^Level^^^^P^https://en.wikipedia.org/wiki/Level_(airline)^^en|Level|=ja|レベル|=zh|水平航空|^BCN^air-level-airline^2^^
+air-level-europe-v1^^2020-05-01^2020-06-18^^LL^0^Level^^^^P^https://en.wikipedia.org/wiki/Level_(airline)^^en|Level|^VIE^air-level-europe^1^^
+air-tam-linhas-aereas-v1^^1976-07-12^^TAM^JJ^957^LATAM Brasil^^^^^https://en.wikipedia.org/wiki/LATAM_Brasil^213082^en|LATAM Brasil|p=en|TAM Airlines|h=en|TAM Linhas Aereas|h^CGH^air-tam-linhas-aereas^1^^
+air-evelop-airlines-v1^^2013-01-01^^EVE^E9^783^Iberojet^Evelop Airlines^^^^https://en.wikipedia.org/wiki/Evelop_Airlines^830^en|Iberojet|=en|Evelop Airlines|=en|evelop!|h^MAD^air-evelop-airlines^1^^
+air-orbest-v1^^2007-01-01^^OBS^6O^0^Iberojet^Orbest^^^^https://en.wikipedia.org/wiki/Orbest^186^en|Iberojet|=en|Orbest|^^air-orbest^1^^
+air-ais-airlines-v1^^2009-01-01^^PNX^^0^AIS Airlines^^^^^https://en.wikipedia.org/wiki/AIS_Airlines^^en|AIS Airlines|^^air-ais-airlines^1^^
+air-tui-airways-v1^^2017-10-02^^TOM^BY^754^TUI Airways^Britannia Airways^^^^https://en.wikipedia.org/wiki/TUI_Airways^^^^air-tui-airways^1^^
+air-made-up-v1^^2020-01-01^2019-01-01^LPE^ZZ^544^Made Up Air^^^^^https://en.wikipedia.org/wiki/LATAM_Per%C3%BA^70778^^LIM^air-lan-peru^1^^
