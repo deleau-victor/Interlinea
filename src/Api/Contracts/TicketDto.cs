@@ -1,4 +1,5 @@
 using Domain.Fares;
+using Domain.Reference.Airports;
 
 namespace Api.Contracts;
 
@@ -13,9 +14,10 @@ internal sealed record TicketDto(
     Uri? BookingLink)
 {
     /// <param name="id">The identity the Api gives the ticket: the worker does not name it.</param>
-    public Ticket ToDomain(Guid id) =>
+    /// <inheritdoc cref="SegmentDto.ToDomain"/>
+    public Ticket ToDomain(Guid id, AirportCatalog airports) =>
         new Ticket(id,
-            [.. ContractJson.Required(Journeys, nameof(Journeys)).Select(journey => journey.ToDomain())],
+            [.. ContractJson.Required(Journeys, nameof(Journeys)).Select(journey => journey.ToDomain(airports))],
             ContractJson.Required(Price, nameof(Price)).ToDomain(),
             new Seller(ContractJson.Required(Seller, nameof(Seller)), SellerKind),
             CheckedBagIncluded,

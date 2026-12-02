@@ -68,11 +68,15 @@ internal static class WorkerKit
 
     // —————————————————————— DATA ——————————————————————
 
-    private static readonly Journey Out = Flights.Journey("CDG", "LIM", Flights.Outbound);
-    private static readonly Journey Back = Flights.Journey("LIM", "CDG", Flights.Inbound);
+    /// <summary>Paris to Lima direct, 13 hours: 10:00 in Paris (+01:00), 17:00 in Lima (−05:00), 1st of December 2026.</summary>
+    private static readonly Journey Out = Flights.Journey("CDG", "LIM", Flights.At("CDG", 1, 10), Flights.At("LIM", 1, 17));
 
+    /// <summary>Lima to Paris direct, 11 hours: 10:00 in Lima, 03:00 the next morning in Paris, 19 days later.</summary>
+    private static readonly Journey Back = Flights.Journey("LIM", "CDG", Flights.At("LIM", 20, 10), Flights.At("CDG", 21, 3));
+
+    /// <summary>A price shown on a results page: the way out alone, priced for the round trip.</summary>
     public static SightingDto Sighting(decimal price, CurrencyCode? currency = null) =>
-        SightingDto.Of(new PriceSighting([Out, Back], new Money(price, currency ?? EUR)));
+        SightingDto.Of(new PriceSighting([Out], new Money(price, currency ?? EUR)));
 
     public static TicketDto TicketAt(decimal price, CurrencyCode? currency = null) =>
         TicketDto.Of(Flights.Ticket(price, currency ?? EUR, Out, Back));

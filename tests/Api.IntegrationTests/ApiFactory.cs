@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -27,6 +28,9 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly TimeSpan _ratesDelay;
     private readonly TimeProvider? _clock;
+
+    /// <summary>What this Api logged, kept for the tests that check a warning was said.</summary>
+    public RecordedLogs Logs { get; } = new();
 
     public ApiFactory()
     {
@@ -97,6 +101,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
                 .ConfigurePrimaryHttpMessageHandler(() => new RatesServer { Delay = _ratesDelay }.AnswersAlways(RatesServer.Sample()));
             if (_clock is not null)
                 services.AddSingleton(_clock);
+            services.AddSingleton<ILoggerProvider>(Logs);
         });
     }
 

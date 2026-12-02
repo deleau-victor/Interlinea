@@ -81,6 +81,22 @@ def parse_instant(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
+def parse_local(text: str) -> datetime:
+    """An airport's clock, without offset: "2027-12-01T23:25:00". An offset is refused, never dropped:
+    the worker knows no time zone, and an instant read as a clock would be hours off."""
+    local = datetime.fromisoformat(text)
+    if local.tzinfo is not None:
+        raise ValueError(f"{text!r} carries an offset: a segment's times are its airports' own clocks")
+    return local
+
+
+def format_local(local: datetime) -> str:
+    """The clock as the Api reads it; an aware datetime is a mistake of the reader, refused here too."""
+    if local.tzinfo is not None:
+        raise ValueError(f"{local!r} carries an offset: a segment's times are its airports' own clocks")
+    return local.isoformat()
+
+
 def _number(value: Decimal) -> int | float:
     """A JSON number as the Api wrote it: 834, not 834.0."""
     return int(value) if value == value.to_integral_value() else float(value)
@@ -117,29 +133,33 @@ class Money:
 
 @dataclass(frozen=True)
 class Segment:
-    """One flight. Its times carry the offset of their own airport, as a timetable shows them."""
+    """One flight, as Google shows it. Its times are the clocks of its own airports, without offset:
+    Google gives none, and the Api places them in time with its airport catalog."""
 
     designator: str
     operating_carrier: str
     codeshares: tuple[str, ...]
     origin: str
     destination: str
-    departure_at: datetime
-    arrival_at: datetime
+    departure_local: datetime
+    arrival_local: datetime
     cabin: str
     aircraft: str | None = None
     pitch: str | None = None
     co2_grams: int | None = None
     announced_duration: timedelta | None = None
+    operated_by: str | None = None
+    """The operating carrier's NAME, when Google says another carrier flies it ("Level"): it gives
+    no code for it. None: the carrier selling the flight flies it."""
 
     @classmethod
     def from_json(cls, message: dict[str, Any]) -> Self:
         return cls(
             message["designator"], message["operatingCarrier"], tuple(message["codeshares"]),
             message["from"], message["to"],
-            parse_instant(message["departureAt"]), parse_instant(message["arrivalAt"]),
+            parse_local(message["departureLocal"]), parse_local(message["arrivalLocal"]),
             message["cabin"], message["aircraft"], message["pitch"], message["co2Grams"],
-            _optional(message["announcedDuration"], parse_duration))
+            _optional(message["announcedDuration"], parse_duration), message["operatedBy"])
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -148,13 +168,14 @@ class Segment:
             "codeshares": list(self.codeshares),
             "from": self.origin,
             "to": self.destination,
-            "departureAt": self.departure_at.isoformat(),
-            "arrivalAt": self.arrival_at.isoformat(),
+            "departureLocal": format_local(self.departure_local),
+            "arrivalLocal": format_local(self.arrival_local),
             "cabin": self.cabin,
             "aircraft": self.aircraft,
             "pitch": self.pitch,
             "co2Grams": self.co2_grams,
             "announcedDuration": _optional(self.announced_duration, format_duration),
+            "operatedBy": self.operated_by,
         }
 
 

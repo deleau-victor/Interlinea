@@ -12,16 +12,19 @@
             {
               "designator": "AF480",
               "operatingCarrier": "AF",
-              "codeshares": ["KL2480"],
+              "codeshares": [
+                "KL2480"
+              ],
               "from": "CDG",
               "to": "LIM",
-              "departureAt": "2027-12-01T23:25:00+01:00",
-              "arrivalAt": "2027-12-02T05:40:00-05:00",
+              "departureLocal": "2027-12-01T23:25:00",
+              "arrivalLocal": "2027-12-02T05:40:00",
               "cabin": "Economy",
               "aircraft": "Boeing 777-300ER",
               "pitch": null,
               "co2Grams": 1123000,
-              "announcedDuration": "12:15:00"
+              "announcedDuration": "12:15:00",
+              "operatedBy": null
             }
           ]
         },
@@ -33,18 +36,22 @@
               "codeshares": [],
               "from": "LIM",
               "to": "CDG",
-              "departureAt": "2027-12-20T19:15:00-05:00",
-              "arrivalAt": "2027-12-21T13:55:00+01:00",
+              "departureLocal": "2027-12-20T19:15:00",
+              "arrivalLocal": "2027-12-21T13:55:00",
               "cabin": "Economy",
               "aircraft": "Boeing 777-300ER",
               "pitch": null,
               "co2Grams": 1098000,
-              "announcedDuration": "12:40:00"
+              "announcedDuration": "12:40:00",
+              "operatedBy": null
             }
           ]
         }
       ],
-      "price": { "amount": 834, "currency": "EUR" },
+      "price": {
+        "amount": 834,
+        "currency": "EUR"
+      },
       "seller": "Air France",
       "sellerKind": "Carrier",
       "checkedBagIncluded": false,
@@ -58,16 +65,19 @@
             {
               "designator": "AF480",
               "operatingCarrier": "AF",
-              "codeshares": ["KL2480"],
+              "codeshares": [
+                "KL2480"
+              ],
               "from": "CDG",
               "to": "LIM",
-              "departureAt": "2027-12-01T23:25:00+01:00",
-              "arrivalAt": "2027-12-02T05:40:00-05:00",
+              "departureLocal": "2027-12-01T23:25:00",
+              "arrivalLocal": "2027-12-02T05:40:00",
               "cabin": "Economy",
               "aircraft": "Boeing 777-300ER",
               "pitch": null,
               "co2Grams": 1123000,
-              "announcedDuration": "12:15:00"
+              "announcedDuration": "12:15:00",
+              "operatedBy": null
             }
           ]
         },
@@ -79,18 +89,22 @@
               "codeshares": [],
               "from": "LIM",
               "to": "CDG",
-              "departureAt": "2027-12-20T19:15:00-05:00",
-              "arrivalAt": "2027-12-21T13:55:00+01:00",
+              "departureLocal": "2027-12-20T19:15:00",
+              "arrivalLocal": "2027-12-21T13:55:00",
               "cabin": "Economy",
               "aircraft": "Boeing 777-300ER",
               "pitch": null,
               "co2Grams": 1098000,
-              "announcedDuration": "12:40:00"
+              "announcedDuration": "12:40:00",
+              "operatedBy": null
             }
           ]
         }
       ],
-      "price": { "amount": 801.5, "currency": "EUR" },
+      "price": {
+        "amount": 801.5,
+        "currency": "EUR"
+      },
       "seller": "Opodo",
       "sellerKind": "Ota",
       "checkedBagIncluded": false,

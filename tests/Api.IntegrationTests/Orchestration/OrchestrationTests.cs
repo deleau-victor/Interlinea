@@ -36,14 +36,15 @@ public sealed class OrchestrationTests
     [Fact]
     public async Task FortySightings_AreVerifiedThirty_TheBestScores_NotTheCheapest()
     {
-        // Arrange — 500, 510, … 890: the even ones direct, the odd ones 24 hours each way, 300 dearer
-        // in score. The 30 best scores are not the 30 cheapest prices.
+        // Arrange — 500, 510, … 890: the even ones direct, the odd ones 24 hours out against a 12-hour
+        // direct, 150 dearer in score (a results page shows the way out alone). The 30 best scores
+        // are not the 30 cheapest prices.
         await using ApiFactory api = await NewSearchApiAsync();
         Guid search = await api.StartAsync(ParisToLima());
         SightingDto[] sightings = [.. Enumerable.Range(0, 40).Select(i =>
             Sighting(500m + (10m * i), i % 2 == 0 ? Direct() : Trip(24, 24)))];
         decimal[] best = [.. Enumerable.Range(0, 40)
-            .Select(i => (Price: 500m + (10m * i), Score: 500m + (10m * i) + (i % 2 == 0 ? 0m : 300m)))
+            .Select(i => (Price: 500m + (10m * i), Score: 500m + (10m * i) + (i % 2 == 0 ? 0m : 150m)))
             .OrderBy(s => s.Score).ThenBy(s => s.Price).Take(30).Select(s => s.Price)];
         best.Should().NotBeEquivalentTo(sightings.Select(s => s.Price.Amount).Order().Take(30));
         using HttpClient worker = api.Worker();
@@ -175,7 +176,8 @@ public sealed class OrchestrationTests
     public async Task AShortDirectNotVerified_IsStillTheYardstick()
     {
         // Arrange — a 12-hour direct at 2000 ranks last and is not verified (top 2); the two
-        // verified offers take 18 hours each way: 150 more each, against the direct.
+        // verified offers take 18 hours out: 75 more each, against the direct. The way back of
+        // all three is 18 hours: no sighting shows it, so the offers are their own yardstick there.
         await using ApiFactory api = await NewSearchApiAsync(verifyTopN: 2);
         Guid search = await api.StartAsync(ParisToLima());
         SightingDto[] sightings = [Sighting(2000m, Direct()), Sighting(600m, Trip(18, 18, hour: 8)), Sighting(700m, Trip(18, 18, hour: 9))];
@@ -184,7 +186,7 @@ public sealed class OrchestrationTests
         await api.DrainAsync(Reading(sightings));
 
         // Assert — weighed against each other alone, they would score 600 and 700.
-        (await api.StatusAsync(search)).Offers.Select(offer => offer.Score).Should().Equal(750m, 850m);
+        (await api.StatusAsync(search)).Offers.Select(offer => offer.Score).Should().Equal(675m, 775m);
     }
 
     [Fact]

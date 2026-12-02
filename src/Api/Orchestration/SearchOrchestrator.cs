@@ -74,7 +74,7 @@ internal sealed class SearchOrchestrator(
 
         // By reference: two sightings of the same flights at the same price are still two rows.
         var entityOf = read.ToDictionary<SightingEntity, PriceSighting, SightingEntity>(
-            entity => ContractJson.Deserialize<SightingDto>(entity.Body).ToDomain(), entity => entity, ReferenceEqualityComparer.Instance);
+            entity => ContractJson.Deserialize<SightingDto>(entity.Body).ToDomain(airports), entity => entity, ReferenceEqualityComparer.Instance);
         IReadOnlyList<PriceSighting> ranked = RankerIn(request.Currency).RankSightings(entityOf.Keys);
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -114,12 +114,12 @@ internal sealed class SearchOrchestrator(
 
     private async Task<Ticket[]> VerifiedTicketsAsync(Guid searchId, CancellationToken cancellation) =>
         [.. (await db.Tickets.Where(t => t.SearchId == searchId).ToListAsync(cancellation))
-            .Select(entity => ContractJson.Deserialize<TicketDto>(entity.Body).ToDomain(entity.Id))];
+            .Select(entity => ContractJson.Deserialize<TicketDto>(entity.Body).ToDomain(entity.Id, airports))];
 
     /// <summary>The shortest trip each way among every sighting of the search, verified or not.</summary>
     private async Task<ReferenceDurations?> MeasuredAsync(Guid searchId, CancellationToken cancellation) =>
         Ranker.Measure((await db.Sightings.Where(s => s.SearchId == searchId).Select(s => s.Body).ToListAsync(cancellation))
-            .Select(body => ContractJson.Deserialize<SightingDto>(body).ToDomain()));
+            .Select(body => ContractJson.Deserialize<SightingDto>(body).ToDomain(airports)));
 
     private Ranker RankerIn(CurrencyCode currency) => new(Rules.WeightsIn(currency, rates.Current));
 

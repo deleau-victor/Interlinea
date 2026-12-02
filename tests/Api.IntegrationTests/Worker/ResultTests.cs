@@ -73,13 +73,18 @@ public sealed class ResultTests
     [Fact]
     public async Task Result_ASightingTheDomainRefuses_IsRefused()
     {
-        // Arrange — a round trip whose return leaves Lima before the outbound lands there.
+        // Arrange — a flight that lands before it leaves: 03:00 in Lima is 08:00 UTC, an hour
+        // before 10:00 in Paris. Local clocks cannot be compared without their offsets.
         await using ApiFactory api = await NewApiAsync();
         JobEntity job = await api.SeedOneSearchJobAsync();
         using HttpClient worker = api.Worker();
         ClaimedJobDto claimed = await worker.ClaimAsync();
         SightingDto valid = Sighting(600m);
-        SightingDto backwards = valid with { Journeys = [valid.Journeys[1], valid.Journeys[0]] };
+        SegmentDto flight = valid.Journeys[0].Segments[0];
+        SightingDto backwards = valid with
+        {
+            Journeys = [new JourneyDto([flight with { ArrivalLocal = flight.DepartureLocal.AddHours(-7) }])],
+        };
 
         // Act
         HttpResponseMessage response = await worker.ReportAsync(claimed, claimed.Done(backwards));
@@ -160,6 +165,94 @@ public sealed class ResultTests
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await api.JobAsync(job.Id)).Status.Should().Be(JobStatus.Claimed);
+    }
+
+    // —————————————————————— LOCAL TIMES, UNKNOWN AIRPORTS, OPERATORS ——————————————————————
+
+    /// <summary>A price shown for a flight to New York: an airport the test catalog does not hold.</summary>
+    private static SightingDto ToNewYork(decimal price) => new(
+        [new JourneyDto([new SegmentDto("AF6", "AF", [], "CDG", "JFK",
+            new DateTime(2026, 12, 1, 10, 0, 0), new DateTime(2026, 12, 1, 12, 30, 0), Domain.Fares.Cabin.Economy)])],
+        new MoneyDto(price, "EUR"));
+
+    [Fact]
+    public async Task Result_APriceToAnAirportTheCatalogDoesNotKnow_IsLeftOut_AndTheOthersKept()
+    {
+        // Arrange — its clocks cannot be placed in time; the page's other prices can.
+        await using ApiFactory api = await NewApiAsync();
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+
+        // Act
+        HttpResponseMessage response = await worker.ReportAsync(claimed, claimed.Done(Sighting(600m), ToNewYork(450m), Sighting(700m)));
+
+        // Assert — the job is done with the two it could place, and the third is said.
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await api.SightingsOfAsync(job.Id)).Select(s => ContractJson.Deserialize<SightingDto>(s.Body).Price.Amount)
+            .Should().BeEquivalentTo([600m, 700m]);
+        api.Logs.Entries.Should().Contain(entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning && entry.Message.Contains("JFK"));
+    }
+
+    [Fact]
+    public async Task Result_ATicketToAnAirportTheCatalogDoesNotKnow_IsLeftOut_AndTheOthersKept()
+    {
+        // Arrange — the booking panel of a verification, one of its tickets through New York.
+        await using ApiFactory api = await NewApiAsync();
+        (JobEntity verify, _) = await api.SeedVerificationAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+        TicketDto viaNewYork = TicketAt(790m) with { Journeys = [ToNewYork(0m).Journeys[0]] };
+
+        // Act
+        HttpResponseMessage response = await worker.ReportAsync(claimed, claimed.Verified(TicketAt(812m), viaNewYork));
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await api.TicketsOfAsync(verify.Id)).Select(t => ContractJson.Deserialize<TicketDto>(t.Body).Price.Amount)
+            .Should().Equal(812m);
+        api.Logs.Entries.Should().Contain(entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning && entry.Message.Contains("JFK"));
+    }
+
+    [Fact]
+    public async Task Result_WithATimeThatCarriesAnOffset_IsRefused()
+    {
+        // Arrange — the worker must send its airports' clocks, never an instant.
+        await using ApiFactory api = await NewApiAsync();
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+        string json = ContractJson.Serialize(claimed.Done(Sighting(600m)))
+            .Replace("\"departureLocal\":\"2026-12-01T10:00:00\"", "\"departureLocal\":\"2026-12-01T10:00:00+01:00\"", StringComparison.Ordinal);
+        json.Should().Contain("10:00:00+01:00");
+
+        // Act
+        HttpResponseMessage response = await worker.PostRawAsync(ResultOf(claimed.JobId), json);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await api.SightingsOfAsync(job.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Result_AnOperatorGoogleNames_IsLogged_AndTheSellingCarrierKept()
+    {
+        // Arrange — "Level" flies this one; Google gives its name, no code.
+        await using ApiFactory api = await NewApiAsync();
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+        SightingDto shown = Sighting(600m);
+        SegmentDto flight = shown.Journeys[0].Segments[0];
+        SightingDto operated = shown with { Journeys = [new JourneyDto([flight with { OperatedBy = "Level" }])] };
+
+        // Act
+        await worker.ReportAsync(claimed, claimed.Done(operated));
+
+        // Assert
+        api.Logs.Entries.Should().Contain(entry => entry.Message.Contains("Level") && entry.Message.Contains(flight.Designator));
+        SightingDto recorded = ContractJson.Deserialize<SightingDto>((await api.SightingsOfAsync(job.Id)).Single().Body);
+        recorded.Journeys[0].Segments[0].OperatingCarrier.Should().Be(flight.OperatingCarrier);
     }
 
     // —————————————————————— FAILED, DEGRADED ——————————————————————

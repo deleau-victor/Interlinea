@@ -78,7 +78,7 @@ public sealed class ContractMappingTests
         var id = Guid.NewGuid();
 
         // Act
-        Ticket restored = ThroughJson(TicketDto.Of(original)).ToDomain(id);
+        Ticket restored = ThroughJson(TicketDto.Of(original)).ToDomain(id, Flights.Airports);
 
         // Assert
         restored.Id.Should().Be(id);
@@ -98,17 +98,85 @@ public sealed class ContractMappingTests
     [Fact]
     public void Sighting_WithAFlightLandingBeforeItLeaves_IsRefused()
     {
-        // Arrange
+        // Arrange — 10:00 in Paris is 09:00 UTC; 03:00 in Lima is 08:00 UTC.
         var flight = new SegmentDto("AF123", "AF", [], "CDG", "LIM",
-            new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero),
-            Cabin.Economy);
+            new DateTime(2026, 12, 1, 10, 0, 0), new DateTime(2026, 12, 1, 3, 0, 0), Cabin.Economy);
         var sighting = new SightingDto([new JourneyDto([flight])], new MoneyDto(600m, "EUR"));
 
         // Act
-        Func<PriceSighting> domain = () => sighting.ToDomain();
+        Func<PriceSighting> domain = () => sighting.ToDomain(Flights.Airports);
 
         // Assert
         domain.Should().Throw<ArgumentException>();
+    }
+
+    // —————————————————————— LOCAL TIMES ——————————————————————
+    // Google shows each flight's times on its own airports' clocks, with no offset; the Api places
+    // them in time with its airport catalog.
+
+    private static Segment Placed(string from, string to, DateTime departure, DateTime arrival) =>
+        new SegmentDto("AF480", "AF", [], from, to, departure, arrival, Cabin.Economy).ToDomain(Flights.Airports);
+
+    [Fact]
+    public void Segment_LocalTimes_TakeTheOffsetOfTheirOwnAirports()
+    {
+        // Act — 23:25 in Paris, 05:40 the next morning in Lima.
+        Segment segment = Placed("CDG", "LIM", new DateTime(2026, 12, 1, 23, 25, 0), new DateTime(2026, 12, 2, 5, 40, 0));
+
+        // Assert — both at +01:00 would make it 6 h 15; both at −05:00, 18 h 15.
+        (segment.DepartureAt.Offset, segment.ArrivalAt.Offset).Should().Be((TimeSpan.FromHours(1), TimeSpan.FromHours(-5)));
+        segment.Duration.Should().Be(new TimeSpan(12, 15, 0));
+    }
+
+    [Fact]
+    public void Segment_LocalTimes_FollowSummerTime()
+    {
+        // Act — Paris to Madrid in July: both airports at +02:00, not their winter +01:00.
+        Segment segment = Placed("CDG", "MAD", new DateTime(2027, 7, 1, 10, 0, 0), new DateTime(2027, 7, 1, 12, 5, 0));
+
+        // Assert
+        (segment.DepartureAt.Offset, segment.ArrivalAt.Offset).Should().Be((TimeSpan.FromHours(2), TimeSpan.FromHours(2)));
+    }
+
+    [Fact]
+    public void Segment_ThroughJson_KeepsTheClocksAGoogleTravellerReads()
+    {
+        // Arrange
+        Segment original = Placed("CDG", "LIM", new DateTime(2026, 12, 1, 23, 25, 0), new DateTime(2026, 12, 2, 5, 40, 0));
+
+        // Act
+        string json = ContractJson.Serialize(SegmentDto.Of(original));
+
+        // Assert — no offset on the wire.
+        json.Should().Contain("\"departureLocal\":\"2026-12-01T23:25:00\"").And.Contain("\"arrivalLocal\":\"2026-12-02T05:40:00\"");
+    }
+
+    [Theory]
+    [InlineData("2026-12-01T23:25:00+01:00")]
+    [InlineData("2026-12-01T22:25:00Z")]
+    public void Segment_WithATimeThatCarriesAnOffset_IsRefused(string departure)
+    {
+        // Arrange — read as is, .NET would move it into the server's own zone without a word.
+        SegmentDto segment = ContractJson.Deserialize<SegmentDto>($$"""
+            { "designator": "AF480", "operatingCarrier": "AF", "codeshares": [], "from": "CDG", "to": "LIM",
+              "departureLocal": "{{departure}}", "arrivalLocal": "2026-12-02T05:40:00", "cabin": "Economy" }
+            """);
+
+        // Act
+        Func<Segment> domain = () => segment.ToDomain(Flights.Airports);
+
+        // Assert
+        domain.Should().Throw<ArgumentException>().Which.ParamName.Should().Be(nameof(SegmentDto.DepartureLocal));
+    }
+
+    [Fact]
+    public void Segment_ToAnAirportTheCatalogDoesNotKnow_CannotBePlaced()
+    {
+        // Act — Bogotá is not in the test catalog.
+        Func<Segment> domain = () => Placed("LIM", "BOG", new DateTime(2026, 12, 1, 10, 0, 0), new DateTime(2026, 12, 1, 13, 0, 0));
+
+        // Assert
+        domain.Should().Throw<KeyNotFoundException>().WithMessage("*BOG*");
     }
 
     [Fact]

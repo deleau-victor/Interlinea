@@ -83,12 +83,13 @@ public sealed class ContractSamplesTests
     {
         // Act
         ClaimedJobDto claimed = Read<ClaimedJobDto>("claim.response.verify.json");
-        PriceSighting sighting = claimed.Sighting!.ToDomain();
+        PriceSighting sighting = claimed.Sighting!.ToDomain(Flights.Airports);
 
-        // Assert
+        // Assert — the way out a results page showed, priced for the round trip: the panel finds the way back.
         claimed.Kind.Should().Be(JobKind.Verify);
         sighting.Price.Should().Be(new Money(834m, EUR));
-        sighting.ReturnJourney.Should().NotBeNull();
+        sighting.ReturnJourney.Should().BeNull();
+        sighting.FirstJourney.DepartureAt.Should().Be(new DateTimeOffset(2027, 12, 1, 23, 25, 0, TimeSpan.FromHours(1)));
     }
 
     [Fact]
@@ -96,12 +97,13 @@ public sealed class ContractSamplesTests
     {
         // Act
         ResultRequest result = Read<ResultRequest>("result.search.done.json");
-        PriceSighting[] sightings = [.. result.Sightings!.Select(s => s.ToDomain())];
+        PriceSighting[] sightings = [.. result.Sightings!.Select(s => s.ToDomain(Flights.Airports))];
 
-        // Assert — the direct flight, and the one through Madrid with a stop each way.
+        // Assert — the direct flight, and the one through Madrid; each its way out alone.
         result.Status.Should().Be(ResultStatus.Done);
         sightings.Select(s => s.Price.Amount).Should().Equal(834m, 712m);
-        sightings.Select(s => s.FirstJourney.Segments.Count).Should().Equal(1, 2);
+        sightings.Select(s => (s.Journeys.Count, s.FirstJourney.Segments.Count)).Should().Equal((1, 1), (1, 2));
+        result.Sightings![1].Journeys[0].Segments[0].OperatedBy.Should().Be("Iberia Express");
     }
 
     [Fact]
@@ -120,7 +122,7 @@ public sealed class ContractSamplesTests
     {
         // Act
         ResultRequest result = Read<ResultRequest>("result.verify.done.json");
-        Ticket[] tickets = [.. result.Tickets!.Select(t => t.ToDomain(Guid.NewGuid()))];
+        Ticket[] tickets = [.. result.Tickets!.Select(t => t.ToDomain(Guid.NewGuid(), Flights.Airports))];
 
         // Assert — the carrier's price with its link, an agency's without.
         tickets.Select(t => (t.Seller.Name, t.Seller.Kind, t.Price.Amount)).Should().Equal(

@@ -7,7 +7,7 @@ namespace Api.IntegrationTests.ReferenceData;
 
 /// <summary>
 /// Against <c>optd_sample.csv</c>: real OpenTravelData rows, whole, with every column. Paris
-/// (CDG, ORY and the city PAR), Lima as an airport and as a city, Amman-Marka (two cities),
+/// (CDG, ORY and the city PAR), Madrid, Lima as an airport and as a city, Amman-Marka (two cities),
 /// a heliport, a city-and-airport, two codes reused after a closure (AAP, OTO, the closed row
 /// first), and two rows made up for the test: El Dorado with its time zone replaced by one that
 /// does not exist, and Charles de Gaulle repeated at the end under another name.
@@ -137,9 +137,9 @@ public sealed class AirportCatalogLoaderTests
         // Act
         Load(logger);
 
-        // Assert — AAP, AAS, ADJ, CDG, LIM, ORY, OTO.
+        // Assert — AAP, AAS, ADJ, CDG, LIM, MAD, ORY, OTO.
         logger.Entries.Should().ContainSingle(entry => entry.Level == LogLevel.Information)
-            .Which.Message.Should().Contain("7 airports");
+            .Which.Message.Should().Contain("8 airports");
     }
 
     [Fact]

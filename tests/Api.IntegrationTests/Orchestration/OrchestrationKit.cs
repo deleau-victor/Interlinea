@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using Api.Contracts;
@@ -54,6 +55,24 @@ internal static class OrchestrationKit
 
     // —————————————————————— FLIGHTS ——————————————————————
 
+    /// <summary>Each airport's offset in December: every flight shows its airports' own clocks, as Google does.</summary>
+    private static readonly Dictionary<string, TimeSpan> Offsets = new()
+    {
+        ["CDG"] = TimeSpan.FromHours(1), ["MAD"] = TimeSpan.FromHours(1), ["LIM"] = TimeSpan.FromHours(-5),
+    };
+
+    private static Segment Leg(string from, string to, DateTimeOffset leaves, double hours) =>
+        Flights.Flight(from, to, leaves.ToOffset(Offsets[from]), leaves.AddHours(hours).ToOffset(Offsets[to]));
+
+    /// <summary>
+    /// The trips the sightings of the tests showed, by their way out: a results page shows the way
+    /// out alone, and the fake booking panel gives it back whole. Within this kit a way out always
+    /// comes back the same way, so one key holds one trip.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<JourneyDto>> Trips = new();
+
+    private static string KeyOf(JourneyDto outbound) => ContractJson.Serialize(outbound);
+
     /// <summary>
     /// Leaving Paris at <paramref name="hour"/> on <paramref name="day"/> December 2027, leaving Lima at
     /// the same hour 19 days later. Direct, or through Madrid each way: 2 hours to Madrid, 2 on the
@@ -65,20 +84,24 @@ internal static class OrchestrationKit
         var leaves = new DateTimeOffset(2027, 12, day, hour, 0, 0, Paris);
         var comesBack = new DateTimeOffset(2027, 12, day + 19, hour, 0, 0, Lima);
         Journey outbound = viaMadrid
-            ? new Journey(Flights.Flight("CDG", "MAD", leaves, duration: 2), Flights.Flight("MAD", "LIM", leaves.AddHours(4), duration: outHours - 4))
-            : Flights.Journey("CDG", "LIM", leaves, duration: outHours);
+            ? new Journey(Leg("CDG", "MAD", leaves, 2), Leg("MAD", "LIM", leaves.AddHours(4), outHours - 4))
+            : new Journey(Leg("CDG", "LIM", leaves, outHours));
         Journey back = viaMadrid
-            ? new Journey(Flights.Flight("LIM", "MAD", comesBack, duration: backHours - 4), Flights.Flight("MAD", "CDG", comesBack.AddHours(backHours - 2), duration: 2))
-            : Flights.Journey("LIM", "CDG", comesBack, duration: backHours);
+            ? new Journey(Leg("LIM", "MAD", comesBack, backHours - 4), Leg("MAD", "CDG", comesBack.AddHours(backHours - 2), 2))
+            : new Journey(Leg("LIM", "CDG", comesBack, backHours));
         return [JourneyDto.Of(outbound), JourneyDto.Of(back)];
     }
 
-    public static SightingDto Sighting(decimal price, IReadOnlyList<JourneyDto> trip, string currency = "EUR") =>
-        new(trip, new MoneyDto(price, currency));
+    /// <summary>The price a results page shows for <paramref name="trip"/>: its way out alone, priced for the round trip.</summary>
+    public static SightingDto Sighting(decimal price, IReadOnlyList<JourneyDto> trip, string currency = "EUR")
+    {
+        Trips[KeyOf(trip[0])] = trip;
+        return new SightingDto([trip[0]], new MoneyDto(price, currency));
+    }
 
-    /// <summary>The verified price of the flights a sighting showed.</summary>
+    /// <summary>The verified price of the round trip a sighting showed the way out of.</summary>
     public static TicketDto TicketFor(SightingDto sighting, decimal price, bool checkedBagIncluded = false) =>
-        new(sighting.Journeys, new MoneyDto(price, sighting.Price.Currency), "Air France", SellerKind.Carrier,
+        new(Trips[KeyOf(sighting.Journeys[0])], new MoneyDto(price, sighting.Price.Currency), "Air France", SellerKind.Carrier,
             checkedBagIncluded, new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero), new Uri("https://www.airfrance.fr/"));
 
     // —————————————————————— THE WORKER ——————————————————————

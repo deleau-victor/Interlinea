@@ -3,6 +3,7 @@ using Api.Contracts;
 using Api.Persistence;
 using Api.Searches;
 using Domain.Fares;
+using Domain.Reference.Airports;
 using Domain.Search.Planning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -34,7 +35,9 @@ internal readonly record struct ResultOutcome(LeaseOutcome Outcome, string? Prob
 /// The single queue the worker serves, first queued first served, kept in the base: a job is
 /// claimed under a lease, and comes back to the queue when its lease runs out without news.
 /// </summary>
-internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOptions<JobOptions> options, Breaker breaker)
+internal sealed partial class JobQueue(
+    InterlineaDbContext db, TimeProvider clock, IOptions<JobOptions> options, Breaker breaker,
+    AirportCatalog airports, ILogger<JobQueue> logger)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
@@ -196,7 +199,8 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         var sightings = new List<SightingEntity>();
         foreach (SightingDto read in result.Sightings)
         {
-            PriceSighting sighting = read.ToDomain();
+            if (Placed(job, read.Journeys, () => read.ToDomain(airports)) is not { } sighting)
+                continue;
             if (sighting.Price.Currency != currency)
                 return $"A sighting in {sighting.Price.Currency} for a search in {currency}.";
             sightings.Add(new SightingEntity
@@ -227,7 +231,8 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         foreach (TicketDto read in result.Tickets)
         {
             var id = Guid.NewGuid();
-            Ticket ticket = read.ToDomain(id);
+            if (Placed(job, read.Journeys, () => read.ToDomain(id, airports)) is not { } ticket)
+                continue;
             if (ticket.Price.Currency != currency)
                 return $"A ticket in {ticket.Price.Currency} for a search in {currency}.";
             tickets.Add(new TicketEntity
@@ -246,6 +251,39 @@ internal sealed class JobQueue(InterlineaDbContext db, TimeProvider clock, IOpti
         job.FinishedAt = now;
         return null;
     }
+
+    /// <summary>
+    /// The flights read, placed in time by the airport catalog; <see langword="null"/> when one of
+    /// their airports is unknown to it, which costs this price alone, not the whole page. Logs the
+    /// operating carriers Google names, kept as the selling carrier until names are translated to codes.
+    /// </summary>
+    private T? Placed<T>(JobEntity job, IReadOnlyList<JourneyDto>? journeys, Func<T> convert) where T : class
+    {
+        T placed;
+        try
+        {
+            placed = convert();
+        }
+        catch (KeyNotFoundException unknown)
+        {
+            LogUnknownAirport(logger, job.Id, unknown.Message);
+            return null;
+        }
+
+        foreach (SegmentDto segment in (journeys ?? []).SelectMany(journey => journey.Segments ?? []))
+        {
+            if (segment.OperatedBy is { } name)
+                LogOperatedBy(logger, segment.Designator, name, segment.OperatingCarrier);
+        }
+
+        return placed;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId}: a price left out, {Reason}")]
+    private static partial void LogUnknownAirport(ILogger logger, Guid jobId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Designator} is operated by {Name}: kept as {Carrier} until operator names are translated to codes")]
+    private static partial void LogOperatedBy(ILogger logger, string designator, string name, string carrier);
 
     private async Task<CurrencyCode> CurrencyOfAsync(Guid searchId, CancellationToken cancellation)
     {

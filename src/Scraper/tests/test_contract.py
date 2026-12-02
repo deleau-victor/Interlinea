@@ -1,6 +1,7 @@
 """The samples in contracts/ are the specification both sides read: the Api's tests read the
 same files. Each one must read into its message and be written back identical."""
 
+import dataclasses
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -84,7 +85,8 @@ def test_a_verify_claim_carries_the_sighting_to_check():
     assert job.sighting.price == Money(Decimal("834"), "EUR")
     outbound = job.sighting.journeys[0].segments[0]
     assert (outbound.designator, outbound.codeshares, outbound.origin) == ("AF480", ("KL2480",), "CDG")
-    assert outbound.departure_at == datetime(2027, 12, 1, 22, 25, tzinfo=UTC)
+    assert outbound.departure_local == datetime(2027, 12, 1, 23, 25)
+    assert outbound.departure_local.tzinfo is None
     assert outbound.announced_duration == timedelta(hours=12, minutes=15)
     assert job.query is None
 
@@ -166,10 +168,43 @@ def test_a_dotnet_duration_reads_and_writes_back_the_same(text, duration):
 
 
 def test_an_instant_with_seven_decimals_from_dotnet_is_read():
-    # .NET writes ticks, seven decimals; Python reads six at most.
+    # .NET writes ticks, seven decimals; Python keeps six.
+    result = sample("result.verify.done.json")
+    result["tickets"][0]["observedAt"] = "2026-11-30T14:02:11.1234567+00:00"
+
+    read = Result.from_json(result)
+
+    assert read.tickets[0].observed_at.microsecond == 123456
+
+
+def test_a_verify_claim_shows_the_way_out_alone():
+    # A results page shows the way out, priced for the round trip: the panel finds the way back.
+    job = ClaimedJob.from_json(sample("claim.response.verify.json"))
+
+    assert len(job.sighting.journeys) == 1
+
+
+def test_the_operator_google_names_is_read_and_written_back():
+    result = Result.from_json(sample("result.search.done.json"))
+
+    assert result.sightings[1].journeys[0].segments[0].operated_by == "Iberia Express"
+    assert result.sightings[0].journeys[0].segments[0].operated_by is None
+
+
+@pytest.mark.parametrize("clock", ["2027-12-01T23:25:00+01:00", "2027-12-01T22:25:00Z"])
+def test_a_segment_time_with_an_offset_is_refused(clock):
+    # The worker knows no time zone: an instant taken for a clock would be hours off.
     job = sample("claim.response.verify.json")
-    job["sighting"]["journeys"][0]["segments"][0]["departureAt"] = "2027-12-01T23:25:00.1234567+01:00"
+    job["sighting"]["journeys"][0]["segments"][0]["departureLocal"] = clock
 
-    read = ClaimedJob.from_json(job)
+    with pytest.raises(ValueError, match="offset"):
+        ClaimedJob.from_json(job)
 
-    assert read.sighting.journeys[0].segments[0].departure_at.microsecond == 123456
+
+def test_a_segment_built_with_an_aware_time_is_not_written():
+    job = ClaimedJob.from_json(sample("claim.response.verify.json"))
+    segment = job.sighting.journeys[0].segments[0]
+    aware = dataclasses.replace(segment, departure_local=segment.departure_local.replace(tzinfo=UTC))
+
+    with pytest.raises(ValueError, match="offset"):
+        aware.to_json()

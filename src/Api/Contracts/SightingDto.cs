@@ -1,3 +1,4 @@
+using Domain.Reference.Airports;
 using Domain.Search.Planning;
 
 namespace Api.Contracts;
@@ -5,8 +6,9 @@ namespace Api.Contracts;
 /// <summary>A price Google displayed on a results page: no seller, no booking link.</summary>
 internal sealed record SightingDto(IReadOnlyList<JourneyDto> Journeys, MoneyDto Price)
 {
-    public PriceSighting ToDomain() =>
-        new([.. ContractJson.Required(Journeys, nameof(Journeys)).Select(journey => journey.ToDomain())],
+    /// <inheritdoc cref="SegmentDto.ToDomain"/>
+    public PriceSighting ToDomain(AirportCatalog airports) =>
+        new([.. ContractJson.Required(Journeys, nameof(Journeys)).Select(journey => journey.ToDomain(airports))],
             ContractJson.Required(Price, nameof(Price)).ToDomain());
 
     public static SightingDto Of(PriceSighting sighting) =>
