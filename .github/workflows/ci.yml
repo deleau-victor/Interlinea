@@ -29,3 +29,9 @@ jobs:
 
       - name: Test
         run: dotnet test --solution Interlinea.slnx -c Release --no-build
+
+      - name: Worker tests
+        working-directory: src/Scraper
+        run: |
+          pipx install uv==0.13.9
+          uv run --locked pytest -q

@@ -15,5 +15,6 @@
         "ULCCs",
         "Volaris",
         "Wizz"
-    ]
+    ],
+    "python-envs.defaultEnvManager": "ms-python.python:system"
 }
