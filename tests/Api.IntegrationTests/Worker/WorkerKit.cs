@@ -126,13 +126,17 @@ internal static class WorkerKit
     }
 
     /// <summary>
-    /// A search job already read, the 650 sighting it gave, and the verification of that
-    /// sighting, queued.
+    /// A search job already read (5th of December, back the 24th), the 650 sighting it gave, and
+    /// the verification of that sighting, queued. Two other pages of the same search, read
+    /// before and after it (the 1st and the 9th): neither the search's first query nor its last
+    /// is the sighting's.
     /// </summary>
     public static async Task<(JobEntity Verify, Guid SightingId)> SeedVerificationAsync(this ApiFactory api)
     {
         Guid searchId = await api.SeedSearchAsync();
-        JobEntity read = SearchJob(searchId, Then, status: JobStatus.Done);
+        JobEntity before = SearchJob(searchId, Then.AddMinutes(-1), day: 1, status: JobStatus.Done);
+        JobEntity read = SearchJob(searchId, Then, day: 5, status: JobStatus.Done);
+        JobEntity after = SearchJob(searchId, Then.AddSeconds(30), day: 9, status: JobStatus.Done);
         var sighting = new SightingEntity
         {
             Id = Guid.NewGuid(),
@@ -153,7 +157,7 @@ internal static class WorkerKit
         };
         await api.InDbAsync(db =>
         {
-            db.Jobs.AddRange(read, verify);
+            db.Jobs.AddRange(before, read, after, verify);
             db.Sightings.Add(sighting);
             return db.SaveChangesAsync(Cancellation);
         });

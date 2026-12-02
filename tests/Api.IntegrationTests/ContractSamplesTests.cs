@@ -93,6 +93,16 @@ public sealed class ContractSamplesTests
     }
 
     [Fact]
+    public void VerifyClaim_HoldsTheQueryOfThePageItsPriceWasReadOn()
+    {
+        // Act
+        PriceQuery query = Read<ClaimedJobDto>("claim.response.verify.json").Query!.ToDomain();
+
+        // Assert — the way back's date, which the sighting alone does not say.
+        query.Return.Should().Be(DateRange.Unique(new DateOnly(2027, 12, 20)));
+    }
+
+    [Fact]
     public void DoneSearch_HoldsSightingsTheDomainAccepts()
     {
         // Act

@@ -16,7 +16,7 @@ internal sealed record ClaimRequest(int Contract);
 
 /// <summary>
 /// A job handed to the worker: <see cref="Query"/> for a search, <see cref="Sighting"/> for a
-/// verification. <see cref="LeaseId"/> names this claim and no other: a result must bring it
+/// verification, with the query of the page the sighting was read on. <see cref="LeaseId"/> names this claim and no other: a result must bring it
 /// back, so that a late or repeated answer cannot be applied twice.
 /// </summary>
 /// <param name="Currency">The currency the worker must read prices in: the search's own.</param>

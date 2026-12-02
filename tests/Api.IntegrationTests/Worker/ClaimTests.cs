@@ -55,7 +55,24 @@ public sealed class ClaimTests
         claimed.JobId.Should().Be(verify.Id);
         claimed.Kind.Should().Be(JobKind.Verify);
         claimed.Sighting!.Price.Should().Be(new Api.Contracts.MoneyDto(650m, "EUR"));
-        claimed.Query.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Claim_OfAVerification_HandsTheQueryOfThePageItsPriceWasReadOn()
+    {
+        // Arrange — the sighting was read on the 5th of December's page; the search read the 1st's
+        // before it and the 9th's after. The worker needs the way back's date to open the
+        // returns, and the panel.
+        await using ApiFactory api = await NewApiAsync();
+        await api.SeedVerificationAsync();
+        using HttpClient worker = api.Worker();
+
+        // Act
+        ClaimedJobDto claimed = await worker.ClaimAsync();
+
+        // Assert
+        (claimed.Query!.From, claimed.Query.To).Should().Be(("CDG", "LIM"));
+        (claimed.Query.DepartureFrom, claimed.Query.ReturnFrom).Should().Be((new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 24)));
     }
 
     [Fact]

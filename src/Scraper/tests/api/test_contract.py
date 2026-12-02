@@ -89,7 +89,14 @@ def test_a_verify_claim_carries_the_sighting_to_check():
     assert outbound.departure_local == datetime(2027, 12, 1, 23, 25)
     assert outbound.departure_local.tzinfo is None
     assert outbound.announced_duration == timedelta(hours=12, minutes=15)
-    assert job.query is None
+
+
+def test_a_verify_claim_carries_the_query_of_the_page_its_price_was_read_on():
+    # The sighting says the way out only: the returns and the panel need the way back's date.
+    job = ClaimedJob.from_json(sample("claim.response.verify.json"))
+
+    assert (job.query.origin, job.query.destination, job.query.trip_type) == ("CDG", "LIM", "RoundTrip")
+    assert (str(job.query.departure_from), str(job.query.return_from)) == ("2027-12-01", "2027-12-20")
 
 
 def test_a_self_transfer_is_read_and_written_back():

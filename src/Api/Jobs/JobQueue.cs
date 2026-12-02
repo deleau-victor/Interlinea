@@ -99,12 +99,26 @@ internal sealed partial class JobQueue(
         return job;
     }
 
-    /// <summary>The job as the worker receives it: what to read, and in which currency.</summary>
+    /// <summary>
+    /// The job as the worker receives it: what to read, and in which currency. A verification
+    /// also carries the query of the page its sighting was read on: the sighting shows the way
+    /// out alone, and the worker needs the way back's date to find the returns, then the panel.
+    /// </summary>
     public async Task<ClaimedJobDto> DescribeAsync(JobEntity job, CancellationToken cancellation) =>
         new(WorkerContract.Version, job.Id, job.LeaseId ?? throw new InvalidOperationException($"Job {job.Id} is not leased."),
             job.Kind, (await CurrencyOfAsync(job.SearchId, cancellation)).Value,
-            job.Kind == JobKind.Search ? ContractJson.Deserialize<PriceQueryDto>(job.Payload) : null,
+            ContractJson.Deserialize<PriceQueryDto>(job.Kind == JobKind.Search ? job.Payload : await QueryReadAsync(job, cancellation)),
             job.Kind == JobKind.Verify ? ContractJson.Deserialize<SightingDto>(job.Payload) : null);
+
+    /// <summary>The query of the search job whose page showed the sighting a verification checks.</summary>
+    private async Task<string> QueryReadAsync(JobEntity verification, CancellationToken cancellation)
+    {
+        Guid sightingId = verification.SightingId ?? throw new InvalidOperationException($"Verification job {verification.Id} names no sighting.");
+        return await db.Sightings.Where(sighting => sighting.Id == sightingId)
+            .Join(db.Jobs, sighting => sighting.JobId, read => read.Id, (_, read) => read.Payload)
+            .SingleOrDefaultAsync(cancellation)
+            ?? throw new InvalidOperationException($"The sighting {sightingId} of verification job {verification.Id} was read on no known page.");
+    }
 
     /// <summary>The worker is still on it: the lease runs again from now.</summary>
     public async Task<LeaseOutcome> ExtendAsync(Guid jobId, Guid leaseId, CancellationToken cancellation)
