@@ -58,7 +58,9 @@ internal static class OrchestrationKit
     /// <summary>Each airport's offset in December: every flight shows its airports' own clocks, as Google does.</summary>
     private static readonly Dictionary<string, TimeSpan> Offsets = new()
     {
-        ["CDG"] = TimeSpan.FromHours(1), ["MAD"] = TimeSpan.FromHours(1), ["LIM"] = TimeSpan.FromHours(-5),
+        ["CDG"] = TimeSpan.FromHours(1),
+        ["MAD"] = TimeSpan.FromHours(1),
+        ["LIM"] = TimeSpan.FromHours(-5),
     };
 
     private static Segment Leg(string from, string to, DateTimeOffset leaves, double hours) =>
