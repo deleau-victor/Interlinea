@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+
 from scraper.contract import (
     CONTRACT,
     ClaimedJob,
@@ -82,7 +83,7 @@ def test_a_verify_claim_carries_the_sighting_to_check():
     job = ClaimedJob.from_json(sample("claim.response.verify.json"))
 
     assert job.kind is JobKind.VERIFY
-    assert job.sighting.price == Money(Decimal("834"), "EUR")
+    assert job.sighting.price == Money(Decimal(834), "EUR")
     outbound = job.sighting.journeys[0].segments[0]
     assert (outbound.designator, outbound.codeshares, outbound.origin) == ("AF480", ("KL2480",), "CDG")
     assert outbound.departure_local == datetime(2027, 12, 1, 23, 25)

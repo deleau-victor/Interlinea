@@ -7,13 +7,20 @@ dependencies = [
     "httpx>=0.28",
     "playwright==1.59.0",
     "playwright-stealth>=2.0",
+    "selectolax>=0.4.8",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
+    "ruff>=0.17.6",
 ]
+
+[tool.ruff.lint]
+# Every async rule, not only the defaults' ten: the worker is async end to end, and a blocking
+# call there stalls every page it reads (ASYNC240, a Path method in a coroutine, is not a default).
+extend-select = ["ASYNC"]
 
 [tool.uv]
 package = false

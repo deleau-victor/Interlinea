@@ -1,0 +1,145 @@
+"""One results page in the browser: loaded, watched until it stops moving, read in its last batch.
+
+The rows a page displays are redrawn when the rich batch arrives (see `scraper.results_page`).
+The displayed prices only say WHEN the page is done; what is read is the last batch received:
+the `GetShoppingResults` response when one came, the document's `ds:1` script otherwise.
+"""
+
+import asyncio
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
+from scraper.contract import PriceQuery, Sighting
+from scraper.flights_url import search_url
+from scraper.results_page import (
+    PRICE,
+    ROWS_READY,
+    SHOPPING_RESULTS,
+    PageNotReadable,
+    batch_in_document,
+    batch_in_response,
+    captcha_served,
+    page_without_flights,
+    read_batch,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class DegradedRegime(Exception):
+    """Google served its captcha: every page would be the same for a while. The Api pauses."""
+
+
+@dataclass(frozen=True)
+class Patience:
+    """How long a page is given. The rows come within seconds; the agencies' prices later, and the
+    page is done when its displayed prices have not moved for `stable_seconds`."""
+
+    load_seconds: float = 30
+    rows_seconds: float = 12
+    poll_seconds: float = 0.5
+    stable_seconds: float = 6
+    cap_seconds: float = 18
+
+
+async def read_results(
+    context,
+    query: PriceQuery,
+    currency: str,
+    *,
+    patience: Patience = Patience(),
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> list[Sighting]:
+    """The prices the results page of `query` shows, in `currency`: an empty list when Google has
+    no flight. Raises `DegradedRegime` on the captcha, `PageNotReadable` when nothing could be
+    measured, `QueryNotReadable` for a query no address can say."""
+    url = search_url(query, currency)
+    page = await context.new_page()
+    responses = []
+    page.on("response", lambda response: responses.append(response) if SHOPPING_RESULTS in response.url else None)
+    try:
+        document = await _load(page, url, patience)
+        if captcha_served(document):
+            raise DegradedRegime("Google served its captcha instead of the results")
+        if not await _rows_shown(page, patience):
+            return []
+
+        ended_by, waited, displayed = await _wait_until_still(page, patience, clock, sleep)
+        source, batch = await _last_batch(responses, document)
+        read = read_batch(batch, currency) if batch is not None else None
+        if read is None or not read.sightings:
+            if (read is None or read.itineraries == 0) and page_without_flights(await page.content()):
+                return []
+            raise PageNotReadable(f"rows displayed, none read whole from the {source} "
+                                  f"({read.left_out if read else 0} itineraries left out)")
+
+        logger.info("%s→%s %s: %d prices (%d self transfer), %d left out, read from the %s; "
+                    "%d displayed, wait ended %s after %.1f s",
+                    query.origin, query.destination, query.departure_from, len(read.sightings),
+                    sum(s.self_transfer for s in read.sightings), read.left_out, source, displayed, ended_by, waited)
+        return read.sightings
+    finally:
+        await page.close()
+
+
+async def _load(page, url: str, patience: Patience) -> str:
+    """The document as Google sent it: its `ds:1` script is the first batch."""
+    try:
+        loaded = await page.goto(url, wait_until="domcontentloaded", timeout=patience.load_seconds * 1000)
+        if loaded is None:
+            raise PageNotReadable("the results page answered no document")
+        return await loaded.text()
+    except PlaywrightError as failure:
+        raise PageNotReadable(f"the results page did not load: {failure}") from failure
+
+
+async def _rows_shown(page, patience: Patience) -> bool:
+    """True once the results list is there; False when the page rendered without flight. Anything
+    else is a captcha or an unreadable page, said as such."""
+    try:
+        await page.wait_for_selector(ROWS_READY, timeout=patience.rows_seconds * 1000)
+        return True
+    except PlaywrightTimeoutError:
+        rendered = await page.content()
+        if captcha_served(rendered):
+            raise DegradedRegime("Google served its captcha after the page loaded") from None
+        if page_without_flights(rendered):
+            return False
+        raise PageNotReadable(f"no result row within {patience.rows_seconds:g} s, and no proof the page has no flight") from None
+
+
+async def _wait_until_still(page, patience: Patience, clock, sleep) -> tuple[str, float, int]:
+    """Until the displayed prices have not moved for `stable_seconds`, at most `cap_seconds`.
+    Returns what ended the wait, after how long, and how many prices were displayed."""
+    start = clock()
+    shown, since = None, start
+    while True:
+        prices = await page.eval_on_selector_all(PRICE, "nodes => nodes.map(node => node.textContent)")
+        now = clock()
+        if prices != shown:
+            shown, since = prices, now
+        elif now - since >= patience.stable_seconds:
+            return "stable", now - start, len(shown)
+        if now - start >= patience.cap_seconds:
+            return "at the cap", now - start, len(shown)
+        await sleep(patience.poll_seconds)
+
+
+async def _last_batch(responses, document: str) -> tuple[str, list | None]:
+    """The batch of the last shopping response that holds one, or the document's."""
+    for response in reversed(responses):
+        try:
+            body = await response.text()
+        except PlaywrightError as failure:
+            logger.warning("a shopping response could not be read (%s): an earlier batch is read", failure)
+            continue
+        batch = batch_in_response(body)
+        if batch is not None:
+            return "shopping response", batch
+    return "document", batch_in_document(document)

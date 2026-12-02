@@ -7,6 +7,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+
 from scraper.client import ApiClient, LeaseLost
 from scraper.contract import ClaimedJob, JobKind, Result, SessionState
 
