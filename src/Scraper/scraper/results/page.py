@@ -30,8 +30,9 @@ ROWS_READY = ".eQ35Ce"
 PRICE = ".YMlIz.FpEdX"
 """A price displayed on a row: watched only to know when the page stopped moving."""
 
-SHOPPING_RESULTS = "/FlightsFrontendService/GetShoppingResults"
-"""The request that brings the rich batch."""
+SHOPPING_RESULTS = "FlightsFrontendService/GetShoppingResults"
+"""The request that brings the rich batch. Its path reads `…/travel.frontend.flights.FlightsFrontendService/
+GetShoppingResults`: a dot before the service, not a slash."""
 
 _SECTIONS = (2, 3)
 """MEASURED: the batch's "top flights" and "other flights", in the order of the page."""

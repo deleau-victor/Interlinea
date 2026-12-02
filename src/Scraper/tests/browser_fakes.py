@@ -4,9 +4,13 @@ the page would receive, and a clock that only moves when the reader waits."""
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from scraper.results.page import ROWS_READY, SHOPPING_RESULTS
+from scraper.results.page import ROWS_READY
 
-SHOPPING_URL = f"https://www.google.com/_/FlightsFrontendUi/data/travel.frontend.flights{SHOPPING_RESULTS}?rt=c"
+SHOPPING_URL = ("https://www.google.com/_/FlightsFrontendUi/data/travel.frontend.flights.FlightsFrontendService"
+                "/GetShoppingResults?f.sid=8894284378764388031&bl=boq_travel-frontend-flights-ui_20261201.02_p0&hl=en-US"
+                "&gl=FR&soc-app=162&soc-platform=1&soc-device=1&_reqid=51068&rt=c")
+"""The request as captured on 2026-12-02, word for word, never built from the reader's own constant:
+built from it, a wrong constant would be tested against itself."""
 RENDERED_WITH_ROWS = '<div jsname="mG3Az"><ul><li class="pIav2d">803</li></ul></div>'
 
 
