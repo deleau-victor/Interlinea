@@ -303,3 +303,23 @@ async def test_the_captcha_after_the_load_is_the_degraded_regime(clock):
 async def test_no_seller_row_is_not_readable(clock):
     with pytest.raises(PageNotReadable, match="no seller row"):
         await read(clock, panel(clock, rows=False, rows_html="<html><body>loading</body></html>"))
+
+
+# —————————————————————— WHERE THE PANEL LANDED ——————————————————————
+
+
+async def test_a_panel_still_navigating_after_the_load_is_read_once_it_landed(clock):
+    page = panel(clock, navigating=1)
+
+    tickets = await read(clock, page)
+
+    assert len(tickets) == 12
+    assert "load" in page.settled
+
+
+async def test_a_panel_sent_elsewhere_is_not_readable_and_says_where(clock):
+    page = panel(clock, rows=False, rows_html="<html><body>Before you continue</body></html>",
+                 landed="https://consent.google.com/ml?continue=https://www.google.com/travel/flights")
+
+    with pytest.raises(PageNotReadable, match=r"no seller row.*landed on consent\.google\.com/ml"):
+        await read(clock, page)

@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from scraper.api.contract import PriceQuery
@@ -215,3 +216,72 @@ async def test_rows_whose_every_itinerary_is_left_out_are_not_readable(clock):
 
     with pytest.raises(PageNotReadable, match="15 itineraries left out"):
         await read(page, clock)
+
+
+# —————————————————————— WHERE THE PAGE LANDED ——————————————————————
+
+CONSENT = "https://consent.google.com/ml?continue=https://www.google.com/travel/flights&gl=FR&hl=en-US&pc=trv&cm=2"
+"""A page Google may send a load to instead of the results; its parameters say where it came from."""
+
+
+async def test_a_page_still_navigating_after_the_load_is_read_once_it_landed(clock):
+    # Measured on 2026-12-03 under Chromium: right after domcontentloaded, content() fails while
+    # Google sends the page on; it is read once the navigation is over, not taken for a bug.
+    page = FakePage(clock, document=fixture("results_document_rich.html"), navigating=1)
+
+    sightings = await read(page, clock)
+
+    assert len(sightings) == 15
+    assert "load" in page.settled
+
+
+async def test_a_page_that_never_stops_navigating_is_not_readable_and_says_where_it_was(clock):
+    page = FakePage(clock, document=fixture("results_document_rich.html"), navigating=99, landed=CONSENT)
+
+    with pytest.raises(PageNotReadable, match=r"landed on consent\.google\.com/ml"):
+        await read(page, clock)
+    assert page.closed
+
+
+async def test_a_page_sent_elsewhere_without_rows_is_not_readable_and_says_where(clock):
+    page = FakePage(clock, document="<html></html>", rows=False, rendered="<html><body>Before you continue</body></html>",
+                    landed=CONSENT)
+
+    with pytest.raises(PageNotReadable, match=r"no result row.*landed on consent\.google\.com/ml"):
+        await read(page, clock)
+
+
+async def test_where_the_page_landed_never_carries_its_parameters(clock):
+    # The parameters of an address Google sends to may carry the account's email.
+    page = FakePage(clock, document="<html></html>", rows=False, rendered="<html></html>", landed=CONSENT)
+
+    with pytest.raises(PageNotReadable) as refused:
+        await read(page, clock)
+    assert "continue=" not in str(refused.value) and "?" not in str(refused.value)
+
+
+async def test_the_captcha_says_where_it_was_served(clock):
+    page = FakePage(clock, document=fixture("poc_captcha.html"), landed="https://www.google.com/sorry/index?continue=x")
+
+    with pytest.raises(DegradedRegime, match=r"landed on www\.google\.com/sorry/index"):
+        await read(page, clock)
+
+
+async def test_a_browser_error_while_reading_is_an_unreadable_page_not_a_bug(clock):
+    class BrokenWhileWaiting(FakePage):
+        async def eval_on_selector_all(self, selector, expression):
+            raise PlaywrightError("Execution context was destroyed, most likely because of a navigation")
+
+    page = BrokenWhileWaiting(clock, document=fixture("results_document_rich.html"))
+
+    with pytest.raises(PageNotReadable, match=r"Execution context was destroyed.*landed on www\.google\.com/travel/flights/search"):
+        await read(page, clock)
+
+
+async def test_a_read_page_says_where_it_landed(clock, caplog):
+    page = FakePage(clock, document=fixture("results_document_rich.html"))
+
+    with caplog.at_level(logging.INFO, logger="scraper.results.reader"):
+        await read(page, clock)
+
+    assert "on www.google.com/travel/flights/search" in caplog.text

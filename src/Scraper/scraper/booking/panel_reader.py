@@ -30,6 +30,7 @@ from scraper.booking.panel import (
     read_options,
     rows_displayed,
 )
+from scraper.results.arrival import first_line, landed_on, settled_content
 from scraper.results.page import PageNotReadable, captcha_served
 from scraper.results.reader import DegradedRegime
 from scraper.results.url import booking_url
@@ -108,21 +109,26 @@ async def _attempt(context, url: str, currency: str, patience: PanelPatience, cl
     page.on("response", lambda response: responses.append(response) if BOOKING_RESULTS in response.url else None)
     try:
         await _load(page, url, patience)
-        if captcha_served(await page.content()):
+        if captcha_served(await settled_content(page, patience.load_seconds)):
             raise DegradedRegime("Google served its captcha instead of the booking panel")
         try:
             await page.wait_for_selector(PANEL_READY, timeout=patience.ready_seconds * 1000)
         except PlaywrightTimeoutError:
-            if captcha_served(await page.content()):
+            if captcha_served(await settled_content(page, patience.load_seconds)):
                 raise DegradedRegime("Google served its captcha after the booking panel loaded") from None
             raise PageNotReadable(f"no seller row within {patience.ready_seconds:g} s") from None
-        if poor_template_served(await page.content()):
+        if poor_template_served(await settled_content(page, patience.load_seconds)):
             return None
 
         options = await _sellers(responses, patience, clock, sleep)
         if options is None:
             raise PageNotReadable(f"no seller list in a booking response within {patience.sellers_seconds:g} s")
-        return read_options(options, currency), rows_displayed(await page.content())
+        return read_options(options, currency), rows_displayed(await settled_content(page, patience.load_seconds))
+    except PlaywrightError as failure:
+        raise PageNotReadable(f"the browser could not read the booking panel: {first_line(failure)} "
+                              f"(landed on {landed_on(page)})") from failure
+    except (PageNotReadable, DegradedRegime) as failure:
+        raise type(failure)(f"{failure} (landed on {landed_on(page)})") from failure
     finally:
         await page.close()
 

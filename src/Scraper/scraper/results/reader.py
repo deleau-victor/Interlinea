@@ -24,6 +24,7 @@ from playwright_recaptcha import recaptchav2
 from playwright_recaptcha.errors import RecaptchaTimeoutError
 
 from scraper.api.contract import PriceQuery, Sighting
+from scraper.results.arrival import first_line, landed_on, settled_content
 from scraper.results.page import (
     PRICE,
     ROWS_READY,
@@ -70,12 +71,13 @@ class PageRead:
     ended_by: str
     waited: float
     displayed: int
+    landed: str = ""
 
     def describe(self) -> str:
         sightings = self.batch.sightings
         return (f"{len(sightings)} prices ({sum(s.self_transfer for s in sightings)} self transfer), "
                 f"{self.batch.left_out} left out, read from the {self.source}; "
-                f"{self.displayed} displayed, wait ended {self.ended_by} after {self.waited:.1f} s")
+                f"{self.displayed} displayed, wait ended {self.ended_by} after {self.waited:.1f} s, on {self.landed}")
 
 
 async def read_results(
@@ -113,20 +115,26 @@ async def read_page(
     page.on("response", lambda response: responses.append(response) if SHOPPING_RESULTS in response.url else None)
     try:
         await _load(page, url, patience)
-        if captcha_served(await page.content()):
+        if captcha_served(await settled_content(page, patience.load_seconds)):
             raise DegradedRegime("Google served its captcha instead of the results")
         if not await _rows_shown(page, patience):
             return None
 
         ended_by, waited, displayed = await _wait_until_still(page, patience, clock, sleep)
-        source, batch = await _last_batch(responses, await page.content())
+        html = await settled_content(page, patience.load_seconds)
+        source, batch = await _last_batch(responses, html)
         read = read_batch(batch, currency) if batch is not None else None
         if read is None or not read.sightings:
-            if (read is None or read.itineraries == 0) and page_without_flights(await page.content()):
+            if (read is None or read.itineraries == 0) and page_without_flights(html):
                 return None
             raise PageNotReadable(f"rows displayed, none read whole from the {source} "
                                   f"({read.left_out if read else 0} itineraries left out)")
-        return PageRead(read, source, ended_by, waited, displayed)
+        return PageRead(read, source, ended_by, waited, displayed, landed_on(page))
+    except PlaywrightError as failure:
+        raise PageNotReadable(f"the browser could not read the page: {first_line(failure)} "
+                              f"(landed on {landed_on(page)})") from failure
+    except (PageNotReadable, DegradedRegime) as failure:
+        raise type(failure)(f"{failure} (landed on {landed_on(page)})") from failure
     finally:
         await page.close()
 

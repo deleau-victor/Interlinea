@@ -33,14 +33,19 @@ class FakePage:
     2026-12-03); Chromium gives one, but the readers never rely on it. Everything the page carries
     is read in `content()`: the `document` (its `ds:1` script, never replaced) and what was
     `rendered` since.
+
+    As Chromium does (measured on 2026-12-03): right after `domcontentloaded` Google may send the
+    page elsewhere; `content()` then fails while it navigates (`navigating` reads), and `url` is
+    where it `landed`, the address asked for by default.
     """
 
     def __init__(self, clock, *, document="", responses=(), rows=True, rendered=RENDERED_WITH_ROWS,
-                 prices=(("€803",),), load_error=None, ready=ROWS_READY):
+                 prices=(("€803",),), load_error=None, ready=ROWS_READY, landed=None, navigating=0):
         self.clock, self.ready = clock, ready
         self.document, self.responses, self.rows, self.rendered = document, list(responses), rows, rendered
         self.prices, self.load_error = list(prices), load_error
-        self.handlers, self.visited, self.closed, self.polls = [], [], False, 0
+        self.landed, self.navigating, self.url = landed, navigating, "about:blank"
+        self.handlers, self.visited, self.closed, self.polls, self.settled = [], [], False, 0, []
 
     def on(self, event, handler):
         assert event == "response"
@@ -51,6 +56,7 @@ class FakePage:
         self.visited.append(url)
         if self.load_error is not None:
             raise self.load_error
+        self.url = self.landed or url
         for response in self.responses:
             for handler in self.handlers:
                 handler(response)
@@ -61,7 +67,13 @@ class FakePage:
         if not self.rows:
             raise PlaywrightTimeoutError(f"Timeout {options['timeout']}ms exceeded")
 
+    async def wait_for_load_state(self, state, **options):
+        self.settled.append(state)
+
     async def content(self):
+        if self.navigating:
+            self.navigating -= 1
+            raise PlaywrightError("Page.content: Unable to retrieve content because the page is navigating and changing the content.")
         return self.document + self.rendered
 
     async def eval_on_selector_all(self, selector, expression):
