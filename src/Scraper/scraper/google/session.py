@@ -59,7 +59,7 @@ async def check_session(context) -> SessionState:
 
 
 def _record_path(profile: str) -> str:
-    """Beside the profile, never inside: the profile is Firefox's, and pruned."""
+    """Beside the profile, never inside: the profile is the browser's, and pruned."""
     return os.path.normpath(profile) + ".interlinea.json"
 
 

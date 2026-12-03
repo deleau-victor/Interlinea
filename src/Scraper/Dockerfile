@@ -2,7 +2,7 @@
 #   podman build -t interlinea-worker src/Scraper
 #
 # Playwright's image carries the browsers of Playwright 1.59.0, the version uv.lock pins: a mismatch
-# would launch no Firefox at all.
+# would launch no Chromium at all.
 FROM mcr.microsoft.com/playwright/python:v1.59.0-noble
 
 RUN apt-get update \
@@ -24,6 +24,6 @@ RUN uv sync --locked --no-dev
 
 COPY scraper/ scraper/
 
-# The profile lives on a volume mounted at INTERLINEA_FIREFOX_PROFILE, writable by this user.
+# The profile lives on a volume mounted at INTERLINEA_BROWSER_PROFILE, writable by this user.
 USER pwuser
 CMD ["/app/.venv/bin/python", "-m", "scraper"]

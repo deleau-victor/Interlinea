@@ -49,7 +49,7 @@ worker:
   # pwuser, the unprivileged user of Playwright's image: it must own the profile's volume.
   uid: 1001
   profile:
-    # The Firefox profile carrying the Google session, provided by hand (see NOTES). Written by the
+    # The Chromium profile carrying the Google session, provided by hand (see NOTES). Written by the
     # worker at every page: never shared, never read-only.
     size: 1Gi
     storageClass: ""

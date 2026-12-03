@@ -1,4 +1,4 @@
-"""A browser page without Firefox nor Google: it serves a captured document and the responses
+"""A browser page without Chromium nor Google: it serves a captured document and the responses
 the page would receive, and a clock that only moves when the reader waits."""
 
 from playwright.async_api import Error as PlaywrightError
@@ -29,9 +29,10 @@ class FakeResponse:
 class FakePage:
     """`goto` loads the page and, while it loads, the responses the page receives.
 
-    As Firefox does (measured on 2026-12-03, a valid results page): the navigation's response gives
-    NO body (`Network.getResponseBody` fails), and everything the page carries is read in
-    `content()`: the `document` (its `ds:1` script, never replaced) and what was `rendered` since.
+    The navigation's response gives NO body, as Playwright's Firefox gave none (measured on
+    2026-12-03); Chromium gives one, but the readers never rely on it. Everything the page carries
+    is read in `content()`: the `document` (its `ds:1` script, never replaced) and what was
+    `rendered` since.
     """
 
     def __init__(self, clock, *, document="", responses=(), rows=True, rendered=RENDERED_WITH_ROWS,

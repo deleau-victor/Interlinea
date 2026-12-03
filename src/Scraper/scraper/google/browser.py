@@ -1,4 +1,8 @@
-"""Firefox on the Google profile: the one profile of the worker, opened as it is.
+"""Chromium on the Google profile: the one profile of the worker, opened as it is.
+
+Chromium, not Firefox: measured on 2026-12-03, Playwright's Firefox gives no response body at all
+(neither the document nor the `GetShoppingResults` request, with or without stealth), and the
+readers live on those bodies; Chromium gives them all.
 
 The prices of travel agencies only appear to a browser signed in to Google AND not seen as
 automated (measured: 4 sellers without either, 13 with both). Hence a profile carrying a Google
@@ -20,9 +24,13 @@ from collections.abc import AsyncGenerator
 
 logger = logging.getLogger(__name__)
 
-PROFILE_ENV = "INTERLINEA_FIREFOX_PROFILE"
-"""The directory of the Firefox profile carrying the Google session. An environment variable, not
-a setting of the repository: it holds a live session, so it lives outside, on its own volume."""
+PROFILE_ENV = "INTERLINEA_BROWSER_PROFILE"
+"""The directory of the Chromium profile carrying the Google session. An environment variable, not
+a setting of the repository: it holds a live session, so it lives outside, on its own volume.
+
+The session is opened BY HAND, with Playwright's own Chromium (the image's version) not driven:
+`chrome --user-data-dir=<profile> --password-store=basic`. Copied from a system Chromium, it would
+not work: its cookies are sealed with the desktop's keyring, which Playwright's Chromium cannot open."""
 
 CONSENT_COOKIES = (
     {"name": "CONSENT", "value": "YES+cb.20210720-07-p0.en+FX+410", "domain": ".google.com", "path": "/"},
@@ -31,16 +39,18 @@ CONSENT_COOKIES = (
 """Google's GDPR consent. Without them a page lands on consent.google.com: no booking panel
 (measured: 0 seller row), and 99 % of the search timeouts measured from France."""
 
-FIREFOX_LOCKS = ("lock", ".parentlock", "parent.lock")
-"""Firefox's own locks: left by a Firefox that died, they stop every launch on "already running"."""
+CHROMIUM_LOCKS = ("SingletonLock", "SingletonCookie", "SingletonSocket")
+"""Chromium's own locks, dangling links: left by a Chromium that died, they stop every launch on
+"the profile appears to be in use"."""
 
 CACHES = (
-    "cache2", "startupCache", "shader-cache", "thumbnails", "minidumps",
-    "crashes", "datareporting", "saved-telemetry-pings",
+    "Default/Cache", "Default/Code Cache", "Default/GPUCache", "Default/DawnWebGPUCache",
+    "Default/DawnGraphiteCache", "GPUPersistentCache", "GraphiteDawnCache", "component_crx_cache",
 )
-"""What a profile accumulates and carries no session: 36 of its 41 MB, measured on 2026-10-17.
-Caches only: history, favicons and passwords are left alone, so that pruning stays harmless even
-on a profile the worker did not install. Firefox rebuilds all of these."""
+"""What a Chromium profile accumulates and carries no session (measured on 2026-12-03, a profile
+just signed in: 7 MB of Cache, 9 MB of component_crx_cache). Caches only: cookies, local storage,
+history and logins are left alone, so that pruning stays harmless even on a profile the worker did
+not install. Chromium rebuilds all of these."""
 
 
 class ProfileUnusable(RuntimeError):
@@ -55,11 +65,11 @@ def profile_path() -> str:
     """The profile, absolute and resolved: a link and its target are one profile, one lock."""
     configured = os.environ.get(PROFILE_ENV)
     if not configured:
-        raise ProfileUnusable(f"no Firefox profile: {PROFILE_ENV} is not set. Without a Google session the "
+        raise ProfileUnusable(f"no browser profile: {PROFILE_ENV} is not set. Without a Google session the "
                               f"agencies' prices do not appear, and the carriers' would be reported without a word.")
     path = os.path.realpath(configured)
     if not os.path.isdir(path):
-        raise ProfileUnusable(f"the Firefox profile {path!r} ({PROFILE_ENV}) is not a directory.")
+        raise ProfileUnusable(f"the browser profile {path!r} ({PROFILE_ENV}) is not a directory.")
     return path
 
 
@@ -91,9 +101,9 @@ async def profile_lock(path: str) -> AsyncGenerator[None]:
         os.close(descriptor)
 
 
-def remove_firefox_locks(directory: str) -> None:
-    """Removes the locks a dead Firefox left. `lexists`: Firefox's lock is a dangling link."""
-    for name in FIREFOX_LOCKS:
+def remove_stale_locks(directory: str) -> None:
+    """Removes the locks a dead Chromium left. `lexists`: they are dangling links."""
+    for name in CHROMIUM_LOCKS:
         path = os.path.join(directory, name)
         if os.path.lexists(path):
             os.unlink(path)
@@ -115,17 +125,19 @@ def prune_caches(directory: str) -> int:
 
 
 def _playwright():
-    """Playwright itself (an indirection, so that the tests launch no Firefox)."""
+    """Playwright itself (an indirection, so that the tests launch no Chromium)."""
     from playwright.async_api import async_playwright
 
     return async_playwright()
 
 
 async def _launch(playwright, directory: str):
-    """Firefox on `directory`, headless. `en-US` is not cosmetic: the price readers only
-    understand its thousands separator, and another locale would read 1.234 as 1,234 silently."""
-    return await playwright.firefox.launch_persistent_context(
-        directory, headless=True, locale="en-US", timezone_id="Europe/Paris",
+    """Chromium on `directory`, headless. The full browser (`channel="chromium"`), the very build
+    the session was opened with, not the lighter headless shell Playwright picks otherwise. `en-US`
+    is not cosmetic: the price readers only understand its thousands separator, and another locale
+    would read 1.234 as 1,234 silently."""
+    return await playwright.chromium.launch_persistent_context(
+        directory, channel="chromium", headless=True, locale="en-US", timezone_id="Europe/Paris",
         viewport={"width": 1920, "height": 1080})
 
 
@@ -140,12 +152,12 @@ async def _apply_stealth(context) -> None:
 async def open_browser() -> AsyncGenerator[object]:
     """A browser context on the profile, held exclusively, closed then pruned whatever happens.
 
-    Pruning comes after the close, never before: Firefox writes its caches until it exits. A
+    Pruning comes after the close, never before: Chromium writes its caches until it exits. A
     pruning that fails is logged and costs nothing else: what the body read stays true.
     """
     path = profile_path()
     async with profile_lock(path):
-        await asyncio.to_thread(remove_firefox_locks, path)
+        await asyncio.to_thread(remove_stale_locks, path)
         try:
             async with _playwright() as playwright:
                 context = await _launch(playwright, path)

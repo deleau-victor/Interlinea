@@ -58,7 +58,7 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ include "interlinea.tokensSecret" . }}, key: worker } }
             # The profile in a folder of the volume: the worker keeps its lock and its session
             # record beside it, never inside.
-            - name: INTERLINEA_FIREFOX_PROFILE
+            - name: INTERLINEA_BROWSER_PROFILE
               value: /data/profile
             - name: INTERLINEA_KEEPALIVE_HOURS
               value: {{ .Values.worker.keepaliveHours | quote }}
@@ -72,7 +72,7 @@ spec:
         - name: profile
           persistentVolumeClaim:
             claimName: {{ include "interlinea.profileClaim" . }}
-        # Firefox's shared memory: the default 64 MB of a container makes pages crash.
+        # Chromium's shared memory: the default 64 MB of a container makes pages crash.
         - name: shm
           emptyDir:
             medium: Memory

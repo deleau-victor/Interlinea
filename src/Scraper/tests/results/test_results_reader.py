@@ -1,4 +1,4 @@
-"""One results page in the browser, without Firefox nor Google: the page is played by a fake that
+"""One results page in the browser, without Chromium nor Google: the page is played by a fake that
 serves the captured document and responses, and a clock that only moves when the reader waits."""
 
 import json

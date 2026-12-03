@@ -1,4 +1,4 @@
-"""The worker's loop, without the Api, Firefox nor Google: a fake client scripted with the claims
+"""The worker's loop, without the Api, a browser nor Google: a fake client scripted with the claims
 it answers, fake readers that open and close pages (each a load that takes LOAD seconds), and a
 clock that only moves when the loop waits or a page loads."""
 

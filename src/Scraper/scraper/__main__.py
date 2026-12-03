@@ -1,7 +1,7 @@
 """`uv run python -m scraper`: the worker, served until it is stopped.
 
 INTERLINEA_API_URL, INTERLINEA_WORKER_TOKEN: the Api and the worker's token.
-INTERLINEA_FIREFOX_PROFILE: the profile carrying the Google session (see `scraper.google.browser`).
+INTERLINEA_BROWSER_PROFILE: the Chromium profile carrying the Google session (see `scraper.google.browser`).
 INTERLINEA_KEEPALIVE_HOURS: how often the session is checked, which keeps it alive; 6 by default.
 """
 

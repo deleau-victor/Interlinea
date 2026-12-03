@@ -1,14 +1,20 @@
 Interlinea is installed as {{ .Release.Name }}.
 
 The worker starts on an EMPTY profile: it reports the Google session expired and claims nothing.
-To give it a session, copy a Firefox profile signed in to Google into its volume, worker stopped:
+To give it a session, open one BY HAND with Playwright's own Chromium (the image's version, 1217),
+not driven, then copy that profile into the volume, worker stopped:
+
+  uv run playwright install chromium        # in src/Scraper: the same Chromium as the image
+  ~/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome \
+    --user-data-dir=<profile folder> --password-store=basic
+  # sign in on google.com (NOT to Chromium's sync: it would bring your extensions), close it
 
   kubectl scale deployment {{ include "interlinea.worker" . }} --replicas=0
   # a pod that mounts the claim {{ include "interlinea.profileClaim" . }} at /data, then:
   kubectl cp <profile folder> <that pod>:/data/profile
   kubectl scale deployment {{ include "interlinea.worker" . }} --replicas=1
 
-Never open that profile with the system's Firefox before copying it: a newer Firefox rewrites
-compatibility.ini, and Playwright's (1.59, Firefox 148) then refuses it.
+Never copy the profile of a system Chromium or Chrome: its cookies are sealed with the desktop's
+keyring, and Playwright's Chromium (run with --password-store=basic) cannot open them.
 
 The Api: http://{{ .Values.api.ingress.host }}/swagger, a search with the token `user`.

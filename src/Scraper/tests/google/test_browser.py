@@ -1,4 +1,4 @@
-"""The browser on the Google profile, without launching Firefox: Playwright is played by fakes."""
+"""The browser on the Google profile, without launching Chromium: Playwright is played by fakes."""
 
 import logging
 import os
@@ -16,22 +16,30 @@ from scraper.google.browser import (
     profile_lock,
     profile_path,
     prune_caches,
-    remove_firefox_locks,
+    remove_stale_locks,
 )
+
+SESSION = ("Local State", "Default/Cookies", "Default/Login Data", "Default/Preferences", "Default/Local Storage/leveldb")
+"""What carries the Google session in a Chromium profile: never pruned."""
 
 
 @pytest.fixture
 def profile(tmp_path, monkeypatch):
-    """A profile as the volume holds it: session files, and the caches a day of use leaves."""
+    """A Chromium profile as the volume holds it: session files, and caches a day of use leaves."""
     directory = tmp_path / "profile"
-    directory.mkdir()
-    for name in ("cookies.sqlite", "key4.db", "cert9.db", "prefs.js", "places.sqlite", "logins.json"):
+    for name in SESSION:
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
         (directory / name).write_text("session")
-    for name in ("cache2", "startupCache", "thumbnails"):
-        (directory / name).mkdir()
+    for name in ("Default/Cache", "Default/Code Cache", "GPUPersistentCache"):
+        (directory / name).mkdir(parents=True)
         (directory / name / "entry").write_text("cache")
     monkeypatch.setenv(PROFILE_ENV, str(directory))
     return directory
+
+
+def tree(directory) -> list[str]:
+    """Every file of the profile, relative to it: what pruning left."""
+    return sorted(str(path.relative_to(directory)) for path in directory.rglob("*") if path.is_file())
 
 
 # —————————————————————— WHICH PROFILE ——————————————————————
@@ -108,19 +116,20 @@ async def test_the_lock_file_is_private(profile):
     assert mode == 0o600
 
 
-# —————————————————————— FIREFOX'S OWN LOCKS ——————————————————————
+# —————————————————————— CHROMIUM'S OWN LOCKS ——————————————————————
 
 
-def test_the_locks_a_dead_firefox_left_are_removed(profile):
-    # A pod restarted after a crash: ".parentlock" would stop every launch on "already running".
-    (profile / ".parentlock").write_text("")
-    (profile / "parent.lock").write_text("")
-    (profile / "lock").symlink_to("host:+4242")  # dangling, as Firefox leaves it
+def test_the_locks_a_dead_chromium_left_are_removed(profile):
+    # A pod restarted after a crash: SingletonLock would stop every launch on "profile in use".
+    # Chromium leaves them as dangling links, named after the host that held the profile.
+    (profile / "SingletonLock").symlink_to("worker-7f9c-4242")
+    (profile / "SingletonCookie").symlink_to("6716358391234567")
+    (profile / "SingletonSocket").symlink_to("/tmp/.org.chromium.Chromium.x/SingletonSocket")
 
-    remove_firefox_locks(str(profile))
+    remove_stale_locks(str(profile))
 
-    assert not any(os.path.lexists(profile / name) for name in ("lock", ".parentlock", "parent.lock"))
-    assert (profile / "cookies.sqlite").exists()
+    assert not any(os.path.lexists(profile / name) for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"))
+    assert tree(profile) == sorted([*SESSION, "Default/Cache/entry", "Default/Code Cache/entry", "GPUPersistentCache/entry"])
 
 
 # —————————————————————— PRUNING ——————————————————————
@@ -130,24 +139,36 @@ def test_pruning_removes_the_caches_and_keeps_the_session(profile):
     removed = prune_caches(str(profile))
 
     assert removed == 3
-    assert sorted(path.name for path in profile.iterdir()) == [
-        "cert9.db", "cookies.sqlite", "key4.db", "logins.json", "places.sqlite", "prefs.js"]
+    assert tree(profile) == sorted(SESSION)
+
+
+def test_pruning_reaches_the_caches_inside_the_default_profile(profile):
+    # Chromium keeps most of its caches in Default/, one level down.
+    for name in ("Default/GPUCache", "Default/DawnWebGPUCache", "Default/DawnGraphiteCache", "GraphiteDawnCache",
+                 "component_crx_cache"):
+        (profile / name).mkdir(parents=True)
+        (profile / name / "entry").write_text("cache")
+
+    removed = prune_caches(str(profile))
+
+    assert removed == 8
+    assert tree(profile) == sorted(SESSION)
 
 
 def test_pruning_unlinks_a_linked_cache_without_following_it(profile, tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "keep").write_text("not ours")
-    (profile / "shader-cache").symlink_to(elsewhere)
+    (profile / "GraphiteDawnCache").symlink_to(elsewhere)
 
     prune_caches(str(profile))
 
-    assert not os.path.lexists(profile / "shader-cache")
+    assert not os.path.lexists(profile / "GraphiteDawnCache")
     assert (elsewhere / "keep").exists()
 
 
 def test_pruning_a_profile_without_caches_removes_nothing(tmp_path):
-    (tmp_path / "cookies.sqlite").write_text("session")
+    (tmp_path / "Local State").write_text("session")
 
     assert prune_caches(str(tmp_path)) == 0
 
@@ -169,13 +190,13 @@ class FakeContext:
 
 
 class FakePlaywright:
-    """Playwright as `async with async_playwright() as p` hands it: only Firefox is used."""
+    """Playwright as `async with async_playwright() as p` hands it: only Chromium is used."""
 
     def __init__(self, events: list[str]):
         self.events = events
         self.launched: list[tuple[str, dict]] = []
         self.context = FakeContext(events)
-        self.firefox = self
+        self.chromium = self
 
     async def launch_persistent_context(self, directory, **options):
         self.launched.append((directory, options))
@@ -221,6 +242,14 @@ async def test_the_browser_is_headless_in_english_on_paris_time(profile, fake_pl
     assert (options["headless"], options["locale"], options["timezone_id"]) == (True, "en-US", "Europe/Paris")
 
 
+async def test_the_browser_is_the_full_chromium_not_the_headless_shell(profile, fake_playwright):
+    # The binary the session was opened with by hand: the headless shell is another build.
+    async with open_browser():
+        pass
+
+    assert fake_playwright.launched[0][1]["channel"] == "chromium"
+
+
 async def test_stealth_is_applied_to_the_context(profile, fake_playwright):
     # Without it navigator.webdriver is true, and Google serves the carriers' prices only.
     async with open_browser():
@@ -246,11 +275,13 @@ async def test_the_browser_is_closed_then_the_caches_pruned_even_when_the_body_r
     assert fake_playwright.events[-2:] == ["close", "prune"]
 
 
-async def test_the_stale_firefox_locks_are_removed_before_launching(profile, fake_playwright):
-    (profile / ".parentlock").write_text("")
+async def test_the_stale_chromium_locks_are_removed_before_launching(profile, fake_playwright):
+    (profile / "SingletonLock").symlink_to("worker-7f9c-4242")
 
     async with open_browser():
-        assert not (profile / ".parentlock").exists()
+        left = (profile / "SingletonLock").is_symlink()
+
+    assert not left
 
 
 async def test_a_profile_held_by_another_process_is_not_launched(profile, fake_playwright):
