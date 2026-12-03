@@ -4,6 +4,10 @@ The rows a page displays are redrawn when the rich batch arrives (see `scraper.r
 The displayed prices only say WHEN the page is done; what is read is the last batch received:
 the `GetShoppingResults` response when one came, the document's `ds:1` script otherwise.
 
+The document is read in the page, never in its navigation response: Firefox gives no body for it
+(measured on 2026-12-03, a valid results page: `Network.getResponseBody` fails). The page holds the
+same `ds:1` script: it is never replaced once the document is parsed (measured on 2026-12-02).
+
 A search page and the returns of a pinned way out are the same kind of page (measured on
 2026-12-02): both are read by `read_page`.
 """
@@ -106,14 +110,14 @@ async def read_page(
     responses = []
     page.on("response", lambda response: responses.append(response) if SHOPPING_RESULTS in response.url else None)
     try:
-        document = await _load(page, url, patience)
-        if captcha_served(document):
+        await _load(page, url, patience)
+        if captcha_served(await page.content()):
             raise DegradedRegime("Google served its captcha instead of the results")
         if not await _rows_shown(page, patience):
             return None
 
         ended_by, waited, displayed = await _wait_until_still(page, patience, clock, sleep)
-        source, batch = await _last_batch(responses, document)
+        source, batch = await _last_batch(responses, await page.content())
         read = read_batch(batch, currency) if batch is not None else None
         if read is None or not read.sightings:
             if (read is None or read.itineraries == 0) and page_without_flights(await page.content()):
@@ -125,15 +129,13 @@ async def read_page(
         await page.close()
 
 
-async def _load(page, url: str, patience: Patience) -> str:
-    """The document as Google sent it: its `ds:1` script is the first batch."""
+async def _load(page, url: str, patience: Patience) -> None:
     try:
         loaded = await page.goto(url, wait_until="domcontentloaded", timeout=patience.load_seconds * 1000)
-        if loaded is None:
-            raise PageNotReadable("the results page answered no document")
-        return await loaded.text()
     except PlaywrightError as failure:
         raise PageNotReadable(f"the results page did not load: {failure}") from failure
+    if loaded is None:
+        raise PageNotReadable("the results page answered no document")
 
 
 async def _rows_shown(page, patience: Patience) -> bool:
@@ -168,8 +170,8 @@ async def _wait_until_still(page, patience: Patience, clock, sleep) -> tuple[str
         await sleep(patience.poll_seconds)
 
 
-async def _last_batch(responses, document: str) -> tuple[str, list | None]:
-    """The batch of the last shopping response that holds one, or the document's."""
+async def _last_batch(responses, page_html: str) -> tuple[str, list | None]:
+    """The batch of the last shopping response that holds one, or the document's, read in the page."""
     for response in reversed(responses):
         try:
             body = await response.text()
@@ -179,4 +181,4 @@ async def _last_batch(responses, document: str) -> tuple[str, list | None]:
         batch = batch_in_response(body)
         if batch is not None:
             return "shopping response", batch
-    return "document", batch_in_document(document)
+    return "document", batch_in_document(page_html)

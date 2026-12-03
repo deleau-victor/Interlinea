@@ -21,12 +21,18 @@ class FakeResponse:
 
     async def text(self) -> str:
         if self._body is None:
-            raise PlaywrightError("Response body is unavailable for redirect responses")
+            raise PlaywrightError("Response.text: Protocol error (Network.getResponseBody): Component returned failure "
+                                  "code: 0x80004005 (NS_ERROR_FAILURE) [nsIStreamListener.onDataAvailable]")
         return self._body
 
 
 class FakePage:
-    """`goto` serves the document and, while it loads, the responses the page receives."""
+    """`goto` loads the page and, while it loads, the responses the page receives.
+
+    As Firefox does (measured on 2026-12-03, a valid results page): the navigation's response gives
+    NO body (`Network.getResponseBody` fails), and everything the page carries is read in
+    `content()`: the `document` (its `ds:1` script, never replaced) and what was `rendered` since.
+    """
 
     def __init__(self, clock, *, document="", responses=(), rows=True, rendered=RENDERED_WITH_ROWS,
                  prices=(("€803",),), load_error=None, ready=ROWS_READY):
@@ -47,7 +53,7 @@ class FakePage:
         for response in self.responses:
             for handler in self.handlers:
                 handler(response)
-        return FakeResponse(url, self.document)
+        return FakeResponse(url, None)
 
     async def wait_for_selector(self, selector, **options):
         assert selector == self.ready
@@ -55,7 +61,7 @@ class FakePage:
             raise PlaywrightTimeoutError(f"Timeout {options['timeout']}ms exceeded")
 
     async def content(self):
-        return self.rendered
+        return self.document + self.rendered
 
     async def eval_on_selector_all(self, selector, expression):
         """The prices displayed at each poll: the last snapshot stays once the list is spent."""

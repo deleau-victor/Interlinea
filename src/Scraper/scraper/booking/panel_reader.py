@@ -107,8 +107,8 @@ async def _attempt(context, url: str, currency: str, patience: PanelPatience, cl
     responses = []
     page.on("response", lambda response: responses.append(response) if BOOKING_RESULTS in response.url else None)
     try:
-        document = await _load(page, url, patience)
-        if captcha_served(document):
+        await _load(page, url, patience)
+        if captcha_served(await page.content()):
             raise DegradedRegime("Google served its captcha instead of the booking panel")
         try:
             await page.wait_for_selector(PANEL_READY, timeout=patience.ready_seconds * 1000)
@@ -127,14 +127,15 @@ async def _attempt(context, url: str, currency: str, patience: PanelPatience, cl
         await page.close()
 
 
-async def _load(page, url: str, patience: PanelPatience) -> str:
+async def _load(page, url: str, patience: PanelPatience) -> None:
+    """Loads the panel. Its document is never read from the navigation's response, which Firefox
+    gives no body for (measured on 2026-12-03): what the page holds is read in the page."""
     try:
         loaded = await page.goto(url, wait_until="domcontentloaded", timeout=patience.load_seconds * 1000)
-        if loaded is None:
-            raise PageNotReadable("the booking panel answered no document")
-        return await loaded.text()
     except PlaywrightError as failure:
         raise PageNotReadable(f"the booking panel did not load: {failure}") from failure
+    if loaded is None:
+        raise PageNotReadable("the booking panel answered no document")
 
 
 async def _sellers(responses, patience: PanelPatience, clock, sleep) -> list | None:
