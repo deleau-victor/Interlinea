@@ -32,13 +32,17 @@ internal static class WorkerKit
 
     public static Uri ProgressOf(Guid job) => Route($"/worker/jobs/{job}/progress");
 
-    /// <summary>A two-minute lease; a claim waits one second on an empty queue; a job is abandoned at its third failure.</summary>
+    /// <summary>
+    /// A two-minute lease; a claim waits one second on an empty queue; a job is abandoned at its
+    /// third failure, and a failed job may be taken again at once (the delay has tests of its own).
+    /// </summary>
     public static async Task<ApiFactory> NewApiAsync() =>
         (await ApiFactory.GetAsync()).WithOwnDatabase(new Dictionary<string, string>
         {
             ["Jobs:LeaseDuration"] = "00:02:00",
             ["Jobs:ClaimWait"] = "00:00:01",
             ["Jobs:MaxAttempts"] = "3",
+            ["Jobs:RetryDelay"] = "00:00:00",
         });
 
     public static HttpClient Worker(this ApiFactory api) => api.CreateClient(ApiFactory.WorkerToken);

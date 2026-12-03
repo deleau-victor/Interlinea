@@ -14,5 +14,13 @@ internal sealed class JobOptions
     /// <summary>"Could not measure" results a job may give before it is abandoned.</summary>
     public int MaxAttempts { get; set; }
 
-    public bool IsValid => LeaseDuration > TimeSpan.Zero && ClaimWait >= TimeSpan.Zero && MaxAttempts >= 1;
+    /// <summary>
+    /// How long a job that could not be measured waits before it is taken again. Taken at once,
+    /// the same page is loaded twice within a second: measured on 2026-12-03, the second load got
+    /// Google's captcha, twice.
+    /// </summary>
+    public TimeSpan RetryDelay { get; set; }
+
+    public bool IsValid => LeaseDuration > TimeSpan.Zero && ClaimWait >= TimeSpan.Zero && MaxAttempts >= 1
+        && RetryDelay >= TimeSpan.Zero;
 }

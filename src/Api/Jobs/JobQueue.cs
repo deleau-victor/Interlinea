@@ -79,7 +79,8 @@ internal sealed partial class JobQueue(
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellation);
         List<JobEntity> next = await db.Jobs.FromSql($"""
             SELECT * FROM "Jobs"
-            WHERE "Status" = {queued} OR ("Status" = {claimed} AND "ClaimedUntil" < {now})
+            WHERE ("Status" = {queued} AND ("NotBefore" IS NULL OR "NotBefore" <= {now}))
+               OR ("Status" = {claimed} AND "ClaimedUntil" < {now})
             ORDER BY "CreatedAt", "Id"
             LIMIT 1
             FOR UPDATE SKIP LOCKED
@@ -171,6 +172,7 @@ internal sealed partial class JobQueue(
         job.Attempts++;
         job.FailureReason = reason;
         job.Status = job.Attempts >= Options.MaxAttempts ? JobStatus.Abandoned : JobStatus.Queued;
+        job.NotBefore = clock.GetUtcNow() + Options.RetryDelay;
         if (job.Status == JobStatus.Abandoned)
             job.FinishedAt = clock.GetUtcNow();
         return null;

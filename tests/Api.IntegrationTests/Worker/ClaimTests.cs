@@ -1,5 +1,7 @@
 using System.Net;
 using Api.Jobs;
+using Api.IntegrationTests.Currencies;
+using static Api.IntegrationTests.Orchestration.OrchestrationKit;
 using static Api.IntegrationTests.Worker.WorkerKit;
 
 namespace Api.IntegrationTests.Worker;
@@ -166,5 +168,120 @@ public sealed class ClaimTests
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await api.JobAsync(job.Id)).LeaseId.Should().Be(current.LeaseId);
+    }
+
+    // —————————————————————— AFTER A FAILURE ——————————————————————
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
+
+    /// <summary>A minute before a failed job is taken again; a claim answers at once, the clock being frozen.</summary>
+    private static async Task<ApiFactory> NewRetryApiAsync(ManualClock clock) =>
+        (await ApiFactory.GetAsync()).WithOwnDatabase(new Dictionary<string, string>
+        {
+            ["Jobs:LeaseDuration"] = "00:02:00",
+            ["Jobs:ClaimWait"] = "00:00:00",
+            ["Jobs:MaxAttempts"] = "3",
+            ["Jobs:RetryDelay"] = "00:01:00",
+        }, clock: clock);
+
+    [Fact]
+    public async Task Claim_OfAJobThatJustFailed_WaitsTheRetryDelay()
+    {
+        // Arrange — read again at once, the same page would be the second load within a second:
+        // measured on 2026-12-03, that one got Google's captcha, twice.
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewRetryApiAsync(clock);
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto first = await worker.ClaimAsync();
+        await worker.ReportAsync(first, first.Failed());
+
+        // Act
+        clock.Advance(RetryDelay - TimeSpan.FromSeconds(1));
+        ClaimedJobDto? tooSoon = await worker.ClaimOrNothingAsync();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        ClaimedJobDto? onTime = await worker.ClaimOrNothingAsync();
+
+        // Assert
+        tooSoon.Should().BeNull();
+        onTime!.JobId.Should().Be(job.Id);
+    }
+
+    [Fact]
+    public async Task Claim_OfAJobThatFailedAfterALongRead_CountsTheDelayFromTheFailure()
+    {
+        // Arrange — 40 seconds of reading, then the failure: the next load must come a minute
+        // after the last one, not a minute after the claim.
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewRetryApiAsync(clock);
+        await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto first = await worker.ClaimAsync();
+        clock.Advance(TimeSpan.FromSeconds(40));
+        await worker.ReportAsync(first, first.Failed());
+
+        // Act
+        clock.Advance(RetryDelay - TimeSpan.FromSeconds(1));
+        ClaimedJobDto? tooSoon = await worker.ClaimOrNothingAsync();
+
+        // Assert
+        tooSoon.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("-00:00:01", false)]
+    [InlineData("00:00:00", true)]
+    public void RetryDelay_MayBeNothing_NeverNegative(string delay, bool valid)
+    {
+        // Act
+        var options = new JobOptions
+        {
+            LeaseDuration = TimeSpan.FromMinutes(2),
+            ClaimWait = TimeSpan.Zero,
+            MaxAttempts = 3,
+            RetryDelay = TimeSpan.Parse(delay, System.Globalization.CultureInfo.InvariantCulture),
+        };
+
+        // Assert
+        options.IsValid.Should().Be(valid);
+    }
+
+    [Fact]
+    public async Task Claim_WhileAFailedJobWaits_TakesTheNextJob()
+    {
+        // Arrange — the failed job is the oldest: it would come first without the delay.
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewRetryApiAsync(clock);
+        Guid search = await api.SeedSearchAsync();
+        JobEntity oldest = SearchJob(search, Then, day: 1);
+        JobEntity younger = SearchJob(search, Then.AddMinutes(1), day: 2);
+        await api.SeedAsync(oldest, younger);
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto first = await worker.ClaimAsync();
+        await worker.ReportAsync(first, first.Failed());
+
+        // Act
+        ClaimedJobDto next = await worker.ClaimAsync();
+
+        // Assert
+        (first.JobId, next.JobId).Should().Be((oldest.Id, younger.Id));
+    }
+
+    [Fact]
+    public async Task Claim_OfAJobWhoseLeaseRanOut_DoesNotWaitTheRetryDelay()
+    {
+        // Arrange — no failure here: the worker died. Nothing was loaded twice in a row.
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewRetryApiAsync(clock);
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+        await worker.ClaimAsync();
+        clock.Advance(Lease + TimeSpan.FromSeconds(1));
+
+        // Act
+        ClaimedJobDto? again = await worker.ClaimOrNothingAsync();
+
+        // Assert
+        again!.JobId.Should().Be(job.Id);
     }
 }
