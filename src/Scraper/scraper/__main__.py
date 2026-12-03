@@ -3,6 +3,7 @@
 INTERLINEA_API_URL, INTERLINEA_WORKER_TOKEN: the Api and the worker's token.
 INTERLINEA_BROWSER_PROFILE: the Chromium profile carrying the Google session (see `scraper.google.browser`).
 INTERLINEA_KEEPALIVE_HOURS: how often the session is checked, which keeps it alive; 6 by default.
+INTERLINEA_BROWSER_HEADED: 1 shows the browser's window, to watch it while debugging on a desktop.
 """
 
 import asyncio
@@ -15,8 +16,10 @@ from scraper.api.client import ApiClient
 from scraper.booking.panel_reader import read_panel
 from scraper.booking.returns import choose_return
 from scraper.google.browser import (
+    BrowserNotConfigured,
     ProfileBusy,
     ProfileUnusable,
+    browser_headed,
     open_browser,
     profile_path,
 )
@@ -42,11 +45,14 @@ async def main() -> None:
     api_url, token = _required("INTERLINEA_API_URL"), _required("INTERLINEA_WORKER_TOKEN")
     pace = Pace(keepalive_seconds=float(os.environ.get("INTERLINEA_KEEPALIVE_HOURS", "6")) * 3600)
     profile = profile_path()
+    headed = browser_headed()
+    if headed:
+        logger.warning("browser window shown (debugging): Google sees a browser with a window, not production's")
 
     task = asyncio.current_task()
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
 
-    async with ApiClient(api_url, token) as client, open_browser() as context:
+    async with ApiClient(api_url, token) as client, open_browser(headed=headed) as context:
         readers = Readers(read_results, choose_return, read_panel, lambda ctx: check_and_record(ctx, profile))
         logger.info("serving %s with the profile %s; session checked every %g h", api_url, profile,
                     pace.keepalive_seconds / 3600)
@@ -59,7 +65,7 @@ def run() -> int:
         asyncio.run(main())
     except (asyncio.CancelledError, KeyboardInterrupt):
         logger.info("stopped")
-    except (NotConfigured, ProfileUnusable, ProfileBusy, StealthMissing) as misconfigured:
+    except (NotConfigured, ProfileUnusable, ProfileBusy, BrowserNotConfigured, StealthMissing) as misconfigured:
         logger.error("cannot serve: %s", misconfigured)
         return 1
     return 0

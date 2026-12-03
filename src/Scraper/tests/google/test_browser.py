@@ -9,9 +9,12 @@ import pytest
 from scraper.google import browser
 from scraper.google.browser import (
     CONSENT_COOKIES,
+    HEADED_ENV,
     PROFILE_ENV,
+    BrowserNotConfigured,
     ProfileBusy,
     ProfileUnusable,
+    browser_headed,
     open_browser,
     profile_lock,
     profile_path,
@@ -240,6 +243,32 @@ async def test_the_browser_is_headless_in_english_on_paris_time(profile, fake_pl
 
     options = fake_playwright.launched[0][1]
     assert (options["headless"], options["locale"], options["timezone_id"]) == (True, "en-US", "Europe/Paris")
+
+
+async def test_the_browser_shows_its_window_when_asked(profile, fake_playwright):
+    async with open_browser(headed=True):
+        pass
+
+    assert fake_playwright.launched[0][1]["headless"] is False
+
+
+@pytest.mark.parametrize(("value", "headed"), [(None, False), ("", False), ("0", False), ("1", True)])
+def test_the_window_is_shown_only_when_the_variable_says_1(monkeypatch, value, headed):
+    if value is None:
+        monkeypatch.delenv(HEADED_ENV, raising=False)
+    else:
+        monkeypatch.setenv(HEADED_ENV, value)
+
+    assert browser_headed() is headed
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "2", " 1"])
+def test_any_other_value_is_refused_and_named(monkeypatch, value):
+    # A typo must not look like a window that was asked for and silently not shown.
+    monkeypatch.setenv(HEADED_ENV, value)
+
+    with pytest.raises(BrowserNotConfigured, match=HEADED_ENV):
+        browser_headed()
 
 
 async def test_the_browser_is_the_full_chromium_not_the_headless_shell(profile, fake_playwright):

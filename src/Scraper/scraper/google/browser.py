@@ -39,6 +39,11 @@ CONSENT_COOKIES = (
 """Google's GDPR consent. Without them a page lands on consent.google.com: no booking panel
 (measured: 0 seller row), and 99 % of the search timeouts measured from France."""
 
+HEADED_ENV = "INTERLINEA_BROWSER_HEADED"
+"""`1` shows the browser's window, to watch what the worker does while debugging on a desktop. Absent
+or `0`: no window, as in production. A window does not present itself to Google as a windowless
+browser does: what it shows of Google's detection says nothing about production."""
+
 CHROMIUM_LOCKS = ("SingletonLock", "SingletonCookie", "SingletonSocket")
 """Chromium's own locks, dangling links: left by a Chromium that died, they stop every launch on
 "the profile appears to be in use"."""
@@ -57,6 +62,10 @@ class ProfileUnusable(RuntimeError):
     """The profile is not configured, or not a directory: a configuration error, said loudly."""
 
 
+class BrowserNotConfigured(RuntimeError):
+    """A browser setting the worker does not understand: refused, never guessed."""
+
+
 class ProfileBusy(RuntimeError):
     """Another process holds the profile: two browsers on one profile would tear its stores."""
 
@@ -71,6 +80,14 @@ def profile_path() -> str:
     if not os.path.isdir(path):
         raise ProfileUnusable(f"the browser profile {path!r} ({PROFILE_ENV}) is not a directory.")
     return path
+
+
+def browser_headed() -> bool:
+    """Whether to show the browser's window: `HEADED_ENV` is `1`, absent or `0`, nothing else."""
+    value = os.environ.get(HEADED_ENV, "")
+    if value not in ("", "0", "1"):
+        raise BrowserNotConfigured(f"{HEADED_ENV} is {value!r}: 1 shows the browser's window, 0 or nothing hides it.")
+    return value == "1"
 
 
 def _take_lock(path: str) -> int:
@@ -131,13 +148,13 @@ def _playwright():
     return async_playwright()
 
 
-async def _launch(playwright, directory: str):
-    """Chromium on `directory`, headless. The full browser (`channel="chromium"`), the very build
+async def _launch(playwright, directory: str, *, headed: bool):
+    """Chromium on `directory`, without its window unless `headed`. The full browser (`channel="chromium"`), the very build
     the session was opened with, not the lighter headless shell Playwright picks otherwise. `en-US`
     is not cosmetic: the price readers only understand its thousands separator, and another locale
     would read 1.234 as 1,234 silently."""
     return await playwright.chromium.launch_persistent_context(
-        directory, channel="chromium", headless=True, locale="en-US", timezone_id="Europe/Paris",
+        directory, channel="chromium", headless=not headed, locale="en-US", timezone_id="Europe/Paris",
         viewport={"width": 1920, "height": 1080})
 
 
@@ -149,8 +166,9 @@ async def _apply_stealth(context) -> None:
 
 
 @contextlib.asynccontextmanager
-async def open_browser() -> AsyncGenerator[object]:
-    """A browser context on the profile, held exclusively, closed then pruned whatever happens.
+async def open_browser(*, headed: bool = False) -> AsyncGenerator[object]:
+    """A browser context on the profile, held exclusively, closed then pruned whatever happens;
+    its window shown when `headed` (see `HEADED_ENV`).
 
     Pruning comes after the close, never before: Chromium writes its caches until it exits. A
     pruning that fails is logged and costs nothing else: what the body read stays true.
@@ -160,7 +178,7 @@ async def open_browser() -> AsyncGenerator[object]:
         await asyncio.to_thread(remove_stale_locks, path)
         try:
             async with _playwright() as playwright:
-                context = await _launch(playwright, path)
+                context = await _launch(playwright, path, headed=headed)
                 try:
                     await _apply_stealth(context)
                     await context.add_cookies(list(CONSENT_COOKIES))
