@@ -5,6 +5,10 @@
 # would launch no Firefox at all.
 FROM mcr.microsoft.com/playwright/python:v1.59.0-noble
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
 
 # The Python the tests run on (.python-version, 3.14), installed where the unprivileged user can run it.

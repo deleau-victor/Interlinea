@@ -20,6 +20,8 @@ from dataclasses import dataclass
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from playwright_recaptcha import recaptchav2
+from playwright_recaptcha.errors import RecaptchaTimeoutError
 
 from scraper.api.contract import PriceQuery, Sighting
 from scraper.results.page import (
@@ -147,7 +149,28 @@ async def _rows_shown(page, patience: Patience) -> bool:
     except PlaywrightTimeoutError:
         rendered = await page.content()
         if captcha_served(rendered):
-            raise DegradedRegime("Google served its captcha after the page loaded") from None
+            # await page.screenshot(path="captcha.png", full_page=True)
+            try:
+                async with recaptchav2.AsyncSolver(page) as solver:
+                    try:
+                        await solver.solve_recaptcha()
+                    except RecaptchaTimeoutError as exc:
+                        raise DegradedRegime("Google CAPTCHA timed out before results were available") from exc
+                # await page.screenshot(path="captcha_solved.png", full_page=True)
+                await page.wait_for_selector(ROWS_READY, timeout=patience.rows_seconds * 1000)
+            except PlaywrightTimeoutError:
+                current_html = await page.content()
+                if captcha_served(current_html):
+                    raise DegradedRegime("Google still shows its captcha") from None
+                if page_without_flights(current_html):
+                    # await page.screenshot(path="no_flights.png", full_page=True)
+                    return False
+                raise PageNotReadable(
+                    f"no result row within {patience.rows_seconds:g} s after the second wait, "
+                    "and no proof the page has no flight"
+                ) from None
+            return True
+
         if page_without_flights(rendered):
             return False
         raise PageNotReadable(f"no result row within {patience.rows_seconds:g} s, and no proof the page has no flight") from None
