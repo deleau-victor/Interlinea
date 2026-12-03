@@ -68,7 +68,9 @@ internal sealed partial class JobQueue(
 
     /// <remarks>
     /// <c>SKIP LOCKED</c>: a claim running at the same time passes over the row this one holds and
-    /// takes the next, instead of waiting for it and then finding it gone.
+    /// takes the next, instead of waiting for it and then finding it gone. Within
+    /// <c>Jobs:MinClaimInterval</c> of the last claim, of whatever job, nothing is taken: the claim
+    /// waits as on an empty queue.
     /// </remarks>
     private async Task<JobEntity?> TryClaimAsync(CancellationToken cancellation)
     {
@@ -77,6 +79,10 @@ internal sealed partial class JobQueue(
         string claimed = nameof(JobStatus.Claimed);
 
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellation);
+        DateTimeOffset? lastClaim = await db.Jobs.MaxAsync(job => job.ClaimedAt, cancellation);
+        if (lastClaim + Options.MinClaimInterval > now)
+            return null;
+
         List<JobEntity> next = await db.Jobs.FromSql($"""
             SELECT * FROM "Jobs"
             WHERE ("Status" = {queued} AND ("NotBefore" IS NULL OR "NotBefore" <= {now}))

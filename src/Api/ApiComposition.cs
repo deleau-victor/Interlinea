@@ -24,7 +24,7 @@ internal static class ApiComposition
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddOptions<JobOptions>()
             .BindConfiguration(JobOptions.Section)
-            .Validate(jobs => jobs.IsValid, "Jobs: LeaseDuration > 0, ClaimWait >= 0, MaxAttempts >= 1 and RetryDelay >= 0 are required.")
+            .Validate(jobs => jobs.IsValid, "Jobs: LeaseDuration > 0, ClaimWait >= 0, MaxAttempts >= 1, RetryDelay >= 0 and MinClaimInterval >= 0 are required.")
             .ValidateOnStart();
         builder.Services.AddScoped<JobQueue>();
         builder.Services.AddReferenceData(builder.Configuration);

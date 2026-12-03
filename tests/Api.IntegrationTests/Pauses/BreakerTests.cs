@@ -29,6 +29,7 @@ public sealed class BreakerTests
         {
             ["Jobs:ClaimWait"] = "00:00:05",
             ["Jobs:MaxAttempts"] = "1",
+            ["Jobs:MinClaimInterval"] = "00:00:00",
             ["SearchRules:VerifyTopN"] = "2",
             ["CircuitBreaker:Pause"] = "04:00:00",
         }, clock: _clock);

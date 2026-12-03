@@ -43,6 +43,7 @@ internal static class WorkerKit
             ["Jobs:ClaimWait"] = "00:00:01",
             ["Jobs:MaxAttempts"] = "3",
             ["Jobs:RetryDelay"] = "00:00:00",
+            ["Jobs:MinClaimInterval"] = "00:00:00",
         });
 
     public static HttpClient Worker(this ApiFactory api) => api.CreateClient(ApiFactory.WorkerToken);

@@ -27,6 +27,7 @@ internal static class OrchestrationKit
             ["Jobs:LeaseDuration"] = "00:02:00",
             ["Jobs:ClaimWait"] = "00:00:00",
             ["Jobs:MaxAttempts"] = "1",
+            ["Jobs:MinClaimInterval"] = "00:00:00",
             ["SearchRules:VerifyTopN"] = verifyTopN.ToString(System.Globalization.CultureInfo.InvariantCulture),
         }, ratesDelay);
 

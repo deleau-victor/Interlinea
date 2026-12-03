@@ -21,6 +21,13 @@ internal sealed class JobOptions
     /// </summary>
     public TimeSpan RetryDelay { get; set; }
 
+    /// <summary>
+    /// The least time between two claims, whatever the jobs: one worker loads Google at most once
+    /// in it. Measured on 2026-12-03: six jobs of one search claimed and loaded within two seconds,
+    /// each failing at once; the retry delay holds one job back, never the others.
+    /// </summary>
+    public TimeSpan MinClaimInterval { get; set; }
+
     public bool IsValid => LeaseDuration > TimeSpan.Zero && ClaimWait >= TimeSpan.Zero && MaxAttempts >= 1
-        && RetryDelay >= TimeSpan.Zero;
+        && RetryDelay >= TimeSpan.Zero && MinClaimInterval >= TimeSpan.Zero;
 }

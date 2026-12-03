@@ -182,7 +182,109 @@ public sealed class ClaimTests
             ["Jobs:ClaimWait"] = "00:00:00",
             ["Jobs:MaxAttempts"] = "3",
             ["Jobs:RetryDelay"] = "00:01:00",
+            ["Jobs:MinClaimInterval"] = "00:00:00",
         }, clock: clock);
+
+    // —————————————————————— THE PACE OF THE CLAIMS ——————————————————————
+
+    private static readonly TimeSpan MinClaimInterval = TimeSpan.FromSeconds(20);
+
+    /// <summary>Twenty seconds between two claims, whatever the jobs; a claim answers at once, the clock being frozen.</summary>
+    private static async Task<ApiFactory> NewPacedApiAsync(ManualClock clock) =>
+        (await ApiFactory.GetAsync()).WithOwnDatabase(new Dictionary<string, string>
+        {
+            ["Jobs:LeaseDuration"] = "00:02:00",
+            ["Jobs:ClaimWait"] = "00:00:00",
+            ["Jobs:MaxAttempts"] = "3",
+            ["Jobs:RetryDelay"] = "00:00:00",
+            ["Jobs:MinClaimInterval"] = "00:00:20",
+        }, clock: clock);
+
+    [Fact]
+    public async Task Claim_RightAfterAnother_WaitsTheMinClaimInterval_EvenForAnotherJob()
+    {
+        // Arrange — measured on 2026-12-03: six jobs of one search claimed and loaded from Google
+        // within two seconds, each failing at once. The retry delay holds one job back, not the others.
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewPacedApiAsync(clock);
+        Guid search = await api.SeedSearchAsync();
+        JobEntity first = SearchJob(search, Then, day: 1);
+        JobEntity second = SearchJob(search, Then.AddMinutes(1), day: 2);
+        await api.SeedAsync(first, second);
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto taken = await worker.ClaimAsync();
+        await worker.ReportAsync(taken, taken.Done());
+
+        // Act
+        ClaimedJobDto? atOnce = await worker.ClaimOrNothingAsync();
+        clock.Advance(MinClaimInterval - TimeSpan.FromSeconds(1));
+        ClaimedJobDto? tooSoon = await worker.ClaimOrNothingAsync();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        ClaimedJobDto? onTime = await worker.ClaimOrNothingAsync();
+
+        // Assert
+        (atOnce, tooSoon).Should().Be(((ClaimedJobDto?)null, (ClaimedJobDto?)null));
+        (taken.JobId, onTime!.JobId).Should().Be((first.Id, second.Id));
+    }
+
+    [Fact]
+    public async Task Claim_CountsTheIntervalFromTheLastClaim_NotTheFirst()
+    {
+        // Arrange — three jobs: the first claimed, the second 20 seconds later; the third must wait
+        // 20 seconds from the second, though the first is 20 seconds behind already.
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewPacedApiAsync(clock);
+        Guid search = await api.SeedSearchAsync();
+        await api.SeedAsync(SearchJob(search, Then, day: 1), SearchJob(search, Then.AddMinutes(1), day: 2),
+            SearchJob(search, Then.AddMinutes(2), day: 3));
+        using HttpClient worker = api.Worker();
+        ClaimedJobDto first = await worker.ClaimAsync();
+        await worker.ReportAsync(first, first.Done());
+        clock.Advance(MinClaimInterval);
+        ClaimedJobDto second = await worker.ClaimAsync();
+        await worker.ReportAsync(second, second.Done());
+
+        // Act
+        ClaimedJobDto? third = await worker.ClaimOrNothingAsync();
+
+        // Assert
+        third.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Claim_OfTheFirstJobEver_IsNotHeldBack()
+    {
+        // Arrange
+        var clock = new ManualClock(Then.AddHours(1));
+        await using ApiFactory api = await NewPacedApiAsync(clock);
+        JobEntity job = await api.SeedOneSearchJobAsync();
+        using HttpClient worker = api.Worker();
+
+        // Act
+        ClaimedJobDto? claimed = await worker.ClaimOrNothingAsync();
+
+        // Assert
+        claimed!.JobId.Should().Be(job.Id);
+    }
+
+    [Theory]
+    [InlineData("-00:00:01", false)]
+    [InlineData("00:00:00", true)]
+    public void MinClaimInterval_MayBeNothing_NeverNegative(string interval, bool valid)
+    {
+        // Act
+        var options = new JobOptions
+        {
+            LeaseDuration = TimeSpan.FromMinutes(2),
+            ClaimWait = TimeSpan.Zero,
+            MaxAttempts = 3,
+            RetryDelay = TimeSpan.Zero,
+            MinClaimInterval = TimeSpan.Parse(interval, System.Globalization.CultureInfo.InvariantCulture),
+        };
+
+        // Assert
+        options.IsValid.Should().Be(valid);
+    }
 
     [Fact]
     public async Task Claim_OfAJobThatJustFailed_WaitsTheRetryDelay()
